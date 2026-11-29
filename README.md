@@ -45,7 +45,7 @@ The Linux packages must be built on Linux and use BlueZ at runtime. The macOS bu
 
 ### Tested hardware
 
-The physical test unit was a **T238 DTU V2 EXP (V2.0 Bluetooth)** for a V2 gearbox, advertised as `DTU_EXP_V2`. Bench testing with the macOS app covered Bluetooth connection, telemetry, trigger readings, and the cycle counter. `T238DTU` is also recognized by the scanner. Other hardware revisions and firmware versions have not been verified on a physical unit.
+The physical test unit was a **T238 DTU V2 EXP (V2.0 Bluetooth)** for a V2 gearbox, advertised as `DTU_EXP_V2`. The test board carries the PCB marking `FFFF202210`. Bench testing with the macOS app covered Bluetooth connection, telemetry, trigger readings, and the cycle counter. `T238DTU` is also recognized by the scanner. Other hardware revisions and firmware versions have not been verified on a physical unit.
 
 ### T238 troubleshooting
 
@@ -107,7 +107,7 @@ flutter run
 
 ### На какой плате проверяли
 
-Физические тесты проводились на **T238 DTU V2 EXP (V2.0 Bluetooth)** для гирбокса V2. Имя платы при поиске — `DTU_EXP_V2`. В macOS-приложении проверяли подключение, чтение телеметрии, положение спуска и счётчик циклов. Поиск также распознаёт имя `T238DTU`. Другие ревизии платы и версии прошивки на физическом устройстве не проверяли.
+Физические тесты проводились на **T238 DTU V2 EXP (V2.0 Bluetooth)** для гирбокса V2. Имя платы при поиске — `DTU_EXP_V2`. На текстолите проверенной платы видна маркировка `FFFF202210`. В macOS-приложении проверяли подключение, чтение телеметрии, положение спуска и счётчик циклов. Поиск также распознаёт имя `T238DTU`. Другие ревизии платы и версии прошивки на физическом устройстве не проверяли.
 
 ### T238 — вопросы и решения
 
