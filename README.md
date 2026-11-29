@@ -14,7 +14,7 @@ T238 resources: [Official website](https://t238.net/) · [DTU V2.0 Bluetooth man
 
 | Directory | Purpose |
 | --- | --- |
-| [`app/`](app/) | Flutter application for Android, macOS, and Linux |
+| [`app/`](app/) | Flutter application for Android, macOS, Windows, and Linux |
 | [`ui_kit/`](ui_kit/) | Shared Flutter widgets |
 
 From the repository root:
@@ -31,21 +31,25 @@ Build commands from `app/`:
 | --- | --- |
 | Android | `./scripts/build.sh` |
 | macOS | `flutter build macos --release` |
+| Windows | `flutter build windows --release` |
 | Debian | `./scripts/build-linux.sh --deb` |
 | Fedora | `./scripts/build-linux.sh --rpm` |
 
 The Linux packages must be built on Linux and use BlueZ at runtime. The macOS build requires macOS and Xcode. See the [application README](app/README.md) for platform prerequisites and packaging details.
 
-### Downloads · 0.3.12 (build 23)
+### Downloads · 0.3.13 (build 24)
 
-- [Android APK](downloads/v0.3.12/dtu_monitor_v0.3.12_b23_android.apk?raw=true)
-- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.12/dtu_monitor_v0.3.12_b23_macos.zip?raw=true)
-- [Debian DEB (amd64)](downloads/v0.3.12/dtu-monitor_0.3.12-23_amd64.deb?raw=true)
-- [Fedora RPM (x86_64)](downloads/v0.3.12/dtu-monitor-0.3.12-23.x86_64.rpm?raw=true)
+- [Android APK](downloads/v0.3.13/dtu_monitor_v0.3.13_b24_android.apk?raw=true)
+- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.13/dtu_monitor_v0.3.13_b24_macos.zip?raw=true)
+- [Windows ZIP (x64)](downloads/v0.3.13/dtu_monitor_v0.3.13_b24_windows_x64.zip?raw=true)
+- Debian DEB — [amd64](downloads/v0.3.13/dtu-monitor_0.3.13-24_amd64.deb?raw=true) · [ARM64](downloads/v0.3.13/dtu-monitor_0.3.13-24_arm64.deb?raw=true)
+- Fedora RPM — [x86_64](downloads/v0.3.13/dtu-monitor-0.3.13-24.x86_64.rpm?raw=true) · [ARM64](downloads/v0.3.13/dtu-monitor-0.3.13-24.aarch64.rpm?raw=true)
+
+On Windows, extract the entire ZIP before running `airsoft_dtu_monitor.exe`. Bluetooth has not yet been tested on a physical DTU from Windows or Linux ARM64.
 
 ### Why use DTU Monitor?
 
-- Use the same telemetry, settings, and diagnostic workflow on Android, macOS, and Linux.
+- Use the same telemetry, settings, and diagnostic workflow on Android, macOS, Windows, and Linux.
 - Start a debug session with a snapshot, record changes with timestamps, and export the session as plain text for comparison or support.
 - Read back supported settings after writing them to see what the controller actually saved.
 - Reconnect automatically after a Bluetooth interruption.
@@ -83,7 +87,7 @@ DTU Monitor — приложение на Flutter для чтения телем
 
 | Папка | Содержание |
 | --- | --- |
-| [`app/`](app/) | Flutter-приложение для Android, macOS и Linux |
+| [`app/`](app/) | Flutter-приложение для Android, macOS, Windows и Linux |
 | [`ui_kit/`](ui_kit/) | Общие Flutter-виджеты |
 
 Команды из корня репозитория:
@@ -100,21 +104,25 @@ flutter run
 | --- | --- |
 | Android | `./scripts/build.sh` |
 | macOS | `flutter build macos --release` |
+| Windows | `flutter build windows --release` |
 | Debian | `./scripts/build-linux.sh --deb` |
 | Fedora | `./scripts/build-linux.sh --rpm` |
 
 Пакеты для Linux собираются на Linux и используют BlueZ. Для сборки macOS нужны Mac и Xcode. Зависимости и детали упаковки описаны в [README приложения](app/README.md).
 
-### Скачать · 0.3.12 (билд 23)
+### Скачать · 0.3.13 (билд 24)
 
-- [Android APK](downloads/v0.3.12/dtu_monitor_v0.3.12_b23_android.apk?raw=true)
-- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.12/dtu_monitor_v0.3.12_b23_macos.zip?raw=true)
-- [Debian DEB (amd64)](downloads/v0.3.12/dtu-monitor_0.3.12-23_amd64.deb?raw=true)
-- [Fedora RPM (x86_64)](downloads/v0.3.12/dtu-monitor-0.3.12-23.x86_64.rpm?raw=true)
+- [Android APK](downloads/v0.3.13/dtu_monitor_v0.3.13_b24_android.apk?raw=true)
+- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.13/dtu_monitor_v0.3.13_b24_macos.zip?raw=true)
+- [Windows ZIP (x64)](downloads/v0.3.13/dtu_monitor_v0.3.13_b24_windows_x64.zip?raw=true)
+- Debian DEB — [amd64](downloads/v0.3.13/dtu-monitor_0.3.13-24_amd64.deb?raw=true) · [ARM64](downloads/v0.3.13/dtu-monitor_0.3.13-24_arm64.deb?raw=true)
+- Fedora RPM — [x86_64](downloads/v0.3.13/dtu-monitor-0.3.13-24.x86_64.rpm?raw=true) · [ARM64](downloads/v0.3.13/dtu-monitor-0.3.13-24.aarch64.rpm?raw=true)
+
+На Windows распакуй ZIP целиком и запусти `airsoft_dtu_monitor.exe`. Подключение к физической DTU под Windows и Linux ARM64 пока не проверяли.
 
 ### Преимущества DTU Monitor
 
-- Один интерфейс для телеметрии, настроек и диагностики на Android, macOS и Linux.
+- Один интерфейс для телеметрии, настроек и диагностики на Android, macOS, Windows и Linux.
 - Дебаг сохраняет начальный и конечный снимки, записывает изменения с отметками времени и экспортирует журнал в текстовый файл для сравнения или обращения в поддержку.
 - После записи поддерживаемой настройки приложение перечитывает её и показывает значение, которое вернула плата.
 - После обрыва Bluetooth приложение автоматически пытается восстановить соединение.
