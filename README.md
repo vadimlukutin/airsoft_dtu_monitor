@@ -36,6 +36,13 @@ Build commands from `app/`:
 
 The Linux packages must be built on Linux and use BlueZ at runtime. The macOS build requires macOS and Xcode. See the [application README](app/README.md) for platform prerequisites and packaging details.
 
+### Downloads · 0.3.12 (build 23)
+
+- [Android APK](downloads/v0.3.12/dtu_monitor_v0.3.12_b23_android.apk?raw=true)
+- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.12/dtu_monitor_v0.3.12_b23_macos.zip?raw=true)
+- [Debian DEB (amd64)](downloads/v0.3.12/dtu-monitor_0.3.12-23_amd64.deb?raw=true)
+- [Fedora RPM (x86_64)](downloads/v0.3.12/dtu-monitor-0.3.12-23.x86_64.rpm?raw=true)
+
 ### Why use DTU Monitor?
 
 - Use the same telemetry, settings, and diagnostic workflow on Android, macOS, and Linux.
@@ -97,6 +104,13 @@ flutter run
 | Fedora | `./scripts/build-linux.sh --rpm` |
 
 Пакеты для Linux собираются на Linux и используют BlueZ. Для сборки macOS нужны Mac и Xcode. Зависимости и детали упаковки описаны в [README приложения](app/README.md).
+
+### Скачать · 0.3.12 (билд 23)
+
+- [Android APK](downloads/v0.3.12/dtu_monitor_v0.3.12_b23_android.apk?raw=true)
+- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.12/dtu_monitor_v0.3.12_b23_macos.zip?raw=true)
+- [Debian DEB (amd64)](downloads/v0.3.12/dtu-monitor_0.3.12-23_amd64.deb?raw=true)
+- [Fedora RPM (x86_64)](downloads/v0.3.12/dtu-monitor-0.3.12-23.x86_64.rpm?raw=true)
 
 ### Преимущества DTU Monitor
 
