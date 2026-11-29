@@ -153,11 +153,12 @@ class WindowsDtu implements DesktopDtu {
   }
 
   void _check(String id) {
-    if (_id != id)
+    if (_id != id) {
       throw PlatformException(
         code: 'cancelled',
         message: 'Подключение отменено.',
       );
+    }
   }
 
   static BleCharacteristic? _characteristic(
@@ -172,11 +173,13 @@ class WindowsDtu implements DesktopDtu {
 
   static bool? _writeMode(BleCharacteristic? characteristic) {
     final properties = characteristic?.properties;
-    if (properties?.contains(CharacteristicProperty.write) == true)
+    if (properties?.contains(CharacteristicProperty.write) == true) {
       return false;
+    }
     if (properties?.contains(CharacteristicProperty.writeWithoutResponse) ==
-        true)
+        true) {
       return true;
+    }
     return null;
   }
 
