@@ -36,6 +36,13 @@ Build commands from `app/`:
 
 The Linux packages must be built on Linux and use BlueZ at runtime. The macOS build requires macOS and Xcode. See the [application README](app/README.md) for platform prerequisites and packaging details.
 
+### T238 troubleshooting
+
+- **The older V2.0 board cannot be found over Bluetooth.** The older T238 manual describes a 30-second window after power-up. If that window expires on your board, power-cycle the DTU and start scanning promptly. [T238 V2.0 manual](https://t238.net/blogs/dtu/t238-2-0-bluetooth-version-for-v2-gearbox-manual)
+- **The newer manufacturer app cannot find a V2 EXP.** T238 says to check the advertised name in its legacy app and use `DTU_EXP_V2` for the V2 EXP. Disconnect from the legacy app before scanning again. DTU Monitor also recognizes `T238DTU`. [T238 naming guide](https://t238.net/blogs/dtu-failure/renaming-your-dtu-exp)
+- **The trigger or selector responds intermittently.** T238 recommends checking the battery connector and trying a known-good compatible battery. [T238 FAQ](https://t238.net/pages/why-are-triggers-and-selectors-not-effective-in-all-cases)
+- **An input does not change in the sensor monitor.** T238 lists a sensor fault or an installation issue as possible causes. If the selector responds but both the trigger and Bluetooth fail on a V2.0, T238 documents an inter-board connection fault as one possible cause. [T238 troubleshooting manual](https://t238.net/blogs/v2/dtu-troubleshooting-manual)
+
 DTU Monitor is an independent project. The repository does not include the manufacturer's APK or firmware.
 
 License: [MIT](LICENSE).
@@ -73,6 +80,13 @@ flutter run
 | Fedora | `./scripts/build-linux.sh --rpm` |
 
 Пакеты для Linux собираются на Linux и используют BlueZ. Для сборки macOS нужны Mac и Xcode. Зависимости и детали упаковки описаны в [README приложения](app/README.md).
+
+### T238 — вопросы и решения
+
+- **Старая плата V2.0 не находится по Bluetooth.** В руководстве T238 для ранней версии указано окно в 30 секунд после подачи питания. Если на твоей плате это окно истекло, перезапусти питание DTU и сразу начни поиск. [Руководство T238 V2.0](https://t238.net/blogs/dtu/t238-2-0-bluetooth-version-for-v2-gearbox-manual)
+- **Новое приложение производителя не видит V2 EXP.** T238 рекомендует проверить имя платы в старом приложении и для V2 EXP установить `DTU_EXP_V2`. Перед повторным поиском отключись от платы в старом приложении. DTU Monitor также распознаёт имя `T238DTU`. [Инструкция T238 по имени платы](https://t238.net/blogs/dtu-failure/renaming-your-dtu-exp)
+- **Спуск или селектор срабатывает нестабильно.** T238 предлагает проверить контакт в разъёме аккумулятора и попробовать заведомо исправный совместимый аккумулятор. [FAQ T238](https://t238.net/pages/why-are-triggers-and-selectors-not-effective-in-all-cases)
+- **В мониторе датчиков не меняется состояние входа.** Среди возможных причин T238 указывает неисправность датчика и проблему с установкой. Для V2.0, где селектор работает, но одновременно отказали спуск и Bluetooth, производитель описывает случай с нарушением контакта между двумя платами. [Руководство T238 по диагностике](https://t238.net/blogs/v2/dtu-troubleshooting-manual)
 
 DTU Monitor — независимый проект. APK и прошивки производителя в репозитории отсутствуют.
 
