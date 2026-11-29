@@ -1,0 +1,43 @@
+name: Build Linux packages
+
+on:
+  push:
+    branches: [codex/linux-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: Build ${{ matrix.format }}
+    runs-on: ubuntu-24.04
+    container: ${{ matrix.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: debian:12
+            format: deb
+            install: apt-get update && apt-get install -y --no-install-recommends ca-certificates clang cmake curl git libglu1-mesa libgtk-3-dev libstdc++-12-dev ninja-build pkg-config unzip xz-utils zip
+          - image: fedora:43
+            format: rpm
+            install: dnf install -y ca-certificates clang cmake curl findutils gcc-c++ git gtk3-devel mesa-libGLU ninja-build pkgconf-pkg-config rpm-build tar unzip xz zip
+    steps:
+      - name: Install build dependencies
+        run: ${{ matrix.install }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        run: git clone -q --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git /tmp/flutter
+      - name: Build package
+        working-directory: app
+        env:
+          FLUTTER_BIN: /tmp/flutter/bin/flutter
+        run: ./scripts/build-linux.sh --${{ matrix.format }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dtu-monitor-linux-${{ matrix.format }}
+          path: app/build/dist/linux/v*/*.${{ matrix.format }}
+          if-no-files-found: error
