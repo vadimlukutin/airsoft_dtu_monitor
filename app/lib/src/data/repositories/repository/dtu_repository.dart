@@ -41,6 +41,22 @@ class DtuRepository {
         _sensors.add(DtuSensors(optical, extended)),
   );
 
+  Future<List<({String id, String name})>> discover() async {
+    final devices =
+        await (_linux?.discover() ??
+            _channel.invokeListMethod<Map<Object?, Object?>>('discover')) ??
+        [];
+    return [
+      for (final device in devices)
+        (id: device['id'] as String, name: device['name'] as String),
+    ];
+  }
+
+  Future<String> connectTo(String id) async =>
+      (await (_linux?.connect(address: id) ??
+          _channel.invokeMethod<String>('connect', id))) ??
+      (throw PlatformException(code: 'ble', message: 'DTU не найдена.'));
+
   Future<String> connect() async =>
       await (_linux?.connect() ?? _channel.invokeMethod<String>('connect')) ??
       (throw PlatformException(code: 'ble', message: 'DTU не найдена.'));
@@ -49,6 +65,16 @@ class DtuRepository {
       await (_linux?.connect(reconnect: true) ??
           _channel.invokeMethod<String>('reconnect')) ??
       (throw PlatformException(code: 'ble', message: 'DTU не найдена.'));
+
+  static bool isValidBluetoothName(String name) =>
+      RegExp(r'^DTU_EXP_V2(?:-[A-Za-z0-9_-]{1,8})?$').hasMatch(name);
+
+  Future<void> rename(String name) {
+    if (!isValidBluetoothName(name)) {
+      throw ArgumentError.value(name, 'name');
+    }
+    return _linux?.rename(name) ?? _channel.invokeMethod<void>('rename', name);
+  }
 
   Future<void> disconnect() =>
       _linux?.disconnect() ?? _channel.invokeMethod<void>('disconnect');

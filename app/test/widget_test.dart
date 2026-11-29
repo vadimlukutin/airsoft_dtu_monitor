@@ -37,6 +37,42 @@ void main() {
     );
   });
 
+  testWidgets('selects a specific board when discovery returns two DTUs', (
+    tester,
+  ) async {
+    final repository = _TestRepository()
+      ..candidates = [
+        (id: 'board-1', name: 'DTU_EXP_V2'),
+        (id: 'board-2', name: 'DTU_EXP_V2'),
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider(
+          create: (_) => DiagnosticsController(repository),
+          child: const DiagnosticsWorkbench(),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Найти DTU'));
+    await tester.pumpAndSettle();
+    expect(repository.selected, isNull);
+    await tester.tap(find.text('board-2'));
+    await tester.pumpAndSettle();
+    expect(repository.selected, 'board-2');
+    await tester.tap(find.text('Изменить имя DTU'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextFormField>(find.byType(TextFormField)).initialValue,
+      'DTU_EXP_V2',
+    );
+    await tester.enterText(find.byType(TextFormField), 'DTU_EXP_V2-bench');
+    await tester.tap(find.text('Записать'));
+    await tester.pumpAndSettle();
+    expect(repository.renamed, 'DTU_EXP_V2-bench');
+    await tester.pumpWidget(const SizedBox());
+    await repository.events.close();
+  });
+
   testWidgets('loads settings on tab entry and verifies an inline change', (
     tester,
   ) async {
@@ -271,7 +307,22 @@ class _TestRepository extends DtuRepository {
   }
 
   @override
-  Future<String> connect() async => 'T238DTU';
+  Future<List<({String id, String name})>> discover() async => candidates;
+
+  List<({String id, String name})> candidates = [(id: 'a', name: 'T238DTU')];
+  String? selected;
+  String? renamed;
+
+  @override
+  Future<void> rename(String name) async {
+    renamed = name;
+  }
+
+  @override
+  Future<String> connectTo(String id) async {
+    selected = id;
+    return candidates.firstWhere((candidate) => candidate.id == id).name;
+  }
 
   @override
   Future<void> disconnect() async {}

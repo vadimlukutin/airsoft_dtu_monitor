@@ -348,6 +348,15 @@ class DiagnosticsSession extends ChangeNotifier {
     }
   }
 
+  Future<void> rename(String name) async {
+    await _operation(() async {
+      await _repository.rename(name);
+      message =
+          'Имя отправлено. Переподключи питание DTU и проверь имя в поиске.';
+      if (recording) _add('Запись имени DTU | $name');
+    }, waitForTelemetry: true);
+  }
+
   Future<void> refresh() => _operation(_controller.refresh);
 
   Future<void> toggleMonitor() async {

@@ -5,6 +5,53 @@ class DiagnosticsPage extends StatelessWidget {
 
   final DiagnosticsSession session;
 
+  Future<void> _rename(BuildContext context, String currentName) async {
+    final form = GlobalKey<FormState>();
+    var editedName = currentName;
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Изменить Bluetooth-имя DTU'),
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: currentName,
+            decoration: const InputDecoration(
+              helperText: 'Например, DTU_EXP_V2-bench. Суффикс до 8 символов.',
+              helperMaxLines: 2,
+              errorMaxLines: 2,
+            ),
+            maxLength: 19,
+            autocorrect: false,
+            onChanged: (value) => editedName = value,
+            validator: (value) =>
+                value == currentName ||
+                    DtuRepository.isValidBluetoothName(value ?? '')
+                ? null
+                : 'Укажи DTU_EXP_V2 или добавь суффикс из латинских букв, цифр, дефисов и подчёркиваний.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(context, editedName);
+              }
+            },
+            child: const Text('Записать'),
+          ),
+        ],
+      ),
+    );
+    if (name != null && name != currentName && context.mounted) {
+      await session.rename(name);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final controller = context.read<DiagnosticsController>();
@@ -59,6 +106,12 @@ class DiagnosticsPage extends StatelessWidget {
                     label: const Text('Считать отчёт'),
                   ),
                   TextButton(
+                    onPressed: state.busy || session.busy || session.monitoring
+                        ? null
+                        : () => _rename(context, state.device!),
+                    child: const Text('Изменить имя DTU'),
+                  ),
+                  TextButton(
                     onPressed: state.busy || session.busy
                         ? null
                         : session.disconnect,
@@ -66,6 +119,16 @@ class DiagnosticsPage extends StatelessWidget {
                   ),
                 ],
               ),
+            if (state.candidates.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              const Text('Выбери DTU для подключения'),
+              for (final candidate in state.candidates)
+                ListTile(
+                  title: Text(candidate.name),
+                  subtitle: Text(candidate.id),
+                  onTap: () => controller.select(candidate.id),
+                ),
+            ],
             const SizedBox(height: 16),
             if (session.connected)
               Card(

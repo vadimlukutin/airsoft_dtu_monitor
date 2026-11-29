@@ -10,15 +10,42 @@ class DiagnosticsController extends Cubit<DiagnosticsState> {
   int _generation = 0;
   bool _closing = false;
 
-  Future<void> connect() => _connect(++_generation);
+  Future<void> connect() async {
+    if (state.busy || state.device != null) return;
+    final generation = ++_generation;
+    emit(const DiagnosticsState(busy: true));
+    try {
+      final candidates = await _repository.discover();
+      if (!_current(generation)) return;
+      if (candidates.length == 1) {
+        await _connect(generation, address: candidates.single.id);
+      } else {
+        emit(
+          DiagnosticsState(
+            candidates: candidates,
+            error: candidates.isEmpty ? 'DTU не найдена.' : null,
+          ),
+        );
+      }
+    } catch (error) {
+      if (_current(generation)) emit(DiagnosticsState(error: _message(error)));
+    }
+  }
 
-  Future<void> _connect(int generation, {bool reconnecting = false}) async {
+  Future<void> select(String address) =>
+      _connect(++_generation, address: address);
+
+  Future<void> _connect(
+    int generation, {
+    bool reconnecting = false,
+    String? address,
+  }) async {
     if (!_current(generation)) return;
     emit(DiagnosticsState(busy: true, reconnecting: reconnecting));
     try {
       final device = await (reconnecting
           ? _repository.reconnect()
-          : _repository.connect());
+          : _repository.connectTo(address!));
       if (!_current(generation)) return;
       _subscription ??= _repository.telemetry.listen(
         (report) {

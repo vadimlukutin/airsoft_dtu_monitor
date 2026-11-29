@@ -25,7 +25,10 @@ class MainActivity : FlutterActivity() {
     private var gatt: BluetoothGatt? = null
     private var scanning = false
     private var connecting: MethodChannel.Result? = null
+    private var discovering: MethodChannel.Result? = null
+    private val candidates = linkedMapOf<String, String>()
     private var reading: MethodChannel.Result? = null
+    private var writingTo: BluetoothGattCharacteristic? = null
     private var sink: EventChannel.EventSink? = null
     private var deviceName = ""
     private var lastAddress: String? = null
@@ -34,7 +37,16 @@ class MainActivity : FlutterActivity() {
     private val rx = uuid("ffe4")
     private val tx = uuid("ffe9")
     private val cccd = uuid("2902")
-    private val scanTimeout = Runnable { fail("DTU не найдена. Переподключи её питание и повтори поиск.") }
+    private val scanTimeout = Runnable {
+        val result = discovering
+        if (result == null) fail("DTU не найдена. Переподключи её питание и повтори поиск.")
+        else {
+            stopScan()
+            discovering = null
+            result.success(candidates.map { (id, name) -> mapOf("id" to id, "name" to name) })
+            candidates.clear()
+        }
+    }
     private val connectionTimeout = Runnable { fail("DTU не ответила при подключении.") }
     private val writeTimeout = Runnable { fail("DTU не подтвердила запрос отчёта.") }
 
@@ -54,17 +66,29 @@ class MainActivity : FlutterActivity() {
         )
         MethodChannel(messenger, "dev.vadim.l.airsoft.dtu.monitor/ble").setMethodCallHandler { call, result ->
             when (call.method) {
-                "connect" -> connect(result, null)
+                "discover" -> connect(result, null, discoverOnly = true)
+                "connect" -> connect(result, call.arguments as? String)
                 "reconnect" -> {
                     val address = lastAddress
                     if (address != null) connect(result, address)
                     else result.error("no_device", "Нет сохранённой DTU.", null)
                 }
                 "disconnect" -> {
+                    discovering?.error("cancelled", "Поиск отменён.", null)
                     connecting?.error("cancelled", "Подключение отменено.", null)
                     reading?.error("cancelled", "Соединение закрыто.", null)
                     closeConnection()
                     result.success(null)
+                }
+                "rename" -> {
+                    val name = call.arguments as? String
+                    val characteristic = gatt?.getService(uuid("ff90"))?.getCharacteristic(uuid("ff91"))
+                    if (name == null || !name.matches(Regex("DTU_EXP_V2(?:-[A-Za-z0-9_-]{1,8})?"))) {
+                        result.error("invalid", "Недопустимое имя DTU.", null)
+                    } else if (characteristic == null || characteristic.properties and
+                        (BluetoothGattCharacteristic.PROPERTY_WRITE or BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE) == 0) {
+                        result.error("unsupported", "Плата не предоставила характеристику записи имени.", null)
+                    } else queue(result, listOf(name.toByteArray(Charsets.UTF_8)), characteristic)
                 }
                 "read" -> queue(result, (250..252).map { packet(listOf(it)) })
                 "readDebugReport" -> queue(result, (249..252).map { packet(listOf(it)) })
@@ -101,12 +125,12 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun connect(result: MethodChannel.Result, address: String?) {
-        if (connecting != null || gatt != null) {
+    private fun connect(result: MethodChannel.Result, address: String?, discoverOnly: Boolean = false) {
+        if (connecting != null || discovering != null || gatt != null) {
             result.error("busy", "Соединение уже открыто.", null)
             return
         }
-        connecting = result
+        if (discoverOnly) discovering = result else connecting = result
         targetAddress = address
         val permissions = if (Build.VERSION.SDK_INT >= 31) {
             arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
@@ -119,7 +143,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, results: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, results)
-        if (requestCode != 238 || connecting == null) return
+        if (requestCode != 238 || (connecting == null && discovering == null)) return
         if (results.isNotEmpty() && results.all { it == PackageManager.PERMISSION_GRANTED }) {
             startScan()
         } else {
@@ -135,7 +159,7 @@ class MainActivity : FlutterActivity() {
         }
         scanning = true
         scanner.startScan(scanCallback)
-        handler.postDelayed(scanTimeout, 12_000)
+        handler.postDelayed(scanTimeout, if (discovering == null) 12_000 else 4_000)
     }
 
     private val scanCallback = object : ScanCallback() {
@@ -144,7 +168,12 @@ class MainActivity : FlutterActivity() {
                 if (!scanning) return@post
                 if (targetAddress != null && targetAddress != result.device.address) return@post
                 val name = result.scanRecord?.deviceName ?: result.device.name ?: return@post
-                if (!name.equals("T238DTU", true) && !name.equals("DTU_EXP_V2", true)) return@post
+                if (targetAddress == null && !name.equals("T238DTU", true) &&
+                    !name.equals("DTU_EXP_V2", true) && !name.startsWith("DTU_EXP_V2-", true)) return@post
+                if (discovering != null) {
+                    candidates[result.device.address] = name
+                    return@post
+                }
                 stopScan()
                 deviceName = name
                 gatt = result.device.connectGatt(this@MainActivity, false, callback, BluetoothDevice.TRANSPORT_LE)
@@ -210,7 +239,7 @@ class MainActivity : FlutterActivity() {
 
         override fun onCharacteristicWrite(link: BluetoothGatt, characteristic: BluetoothGattCharacteristic, status: Int) {
             handler.post {
-                if (link !== gatt || characteristic.uuid != tx || reading == null) return@post
+                if (link !== gatt || characteristic !== writingTo || reading == null) return@post
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     if (packets.isEmpty()) sendNext()
                     else handler.postDelayed({ if (link === gatt && reading != null) sendNext() }, 15)
@@ -240,12 +269,17 @@ class MainActivity : FlutterActivity() {
         return byteArrayOf(-1, -1, 0, payload.size.toByte(), *payload.map { it.toByte() }.toByteArray(), checksum.toByte())
     }
 
-    private fun queue(result: MethodChannel.Result, commands: List<ByteArray>) {
-        if (connecting != null || reading != null || gatt == null) {
+    private fun queue(
+        result: MethodChannel.Result,
+        commands: List<ByteArray>,
+        characteristic: BluetoothGattCharacteristic? = gatt?.getService(uuid("ffe5"))?.getCharacteristic(tx),
+    ) {
+        if (connecting != null || reading != null || characteristic == null) {
             result.error("not_ready", "DTU не готова к обмену.", null)
             return
         }
         reading = result
+        writingTo = characteristic
         packets.addAll(commands)
         handler.postDelayed(writeTimeout, 5_000)
         sendNext()
@@ -274,10 +308,11 @@ class MainActivity : FlutterActivity() {
             handler.removeCallbacks(writeTimeout)
             reading?.success(null)
             reading = null
+            writingTo = null
             return
         }
         val link = gatt ?: return
-        val characteristic = link.getService(uuid("ffe5"))?.getCharacteristic(tx)
+        val characteristic = writingTo
         if (characteristic == null) {
             fail("Характеристика запроса недоступна.")
             return
@@ -304,6 +339,7 @@ class MainActivity : FlutterActivity() {
 
     private fun fail(message: String) {
         val wasConnected = gatt != null && connecting == null
+        discovering?.error("ble", message, null)
         connecting?.error("ble", message, null)
         reading?.error("ble", message, null)
         closeConnection()
@@ -318,6 +354,9 @@ class MainActivity : FlutterActivity() {
         gatt?.close()
         gatt = null
         connecting = null
+        discovering = null
+        candidates.clear()
+        writingTo = null
         targetAddress = null
         reading = null
     }

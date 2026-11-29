@@ -30,11 +30,15 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
   private var peripheral: CBPeripheral?
   private var receiver: CBCharacteristic?
   private var writer: CBCharacteristic?
+  private var nameWriter: CBCharacteristic?
+  private var activeWriter: CBCharacteristic?
   private var pendingConnect: FlutterResult?
+  private var pendingDiscovery: FlutterResult?
+  private var candidates: [UUID: String] = [:]
+  private var targetIdentifier: UUID?
   private var pendingWrite: FlutterResult?
   private var packets: [Data] = []
   private var lastIdentifier: UUID?
-  private var reconnecting = false
   private var retryAvailable = false
   private var retryScan: DispatchWorkItem?
   private var deviceName = ""
@@ -53,11 +57,26 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
 
   func handle(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
     switch call.method {
+    case "discover":
+      discover(result: result)
     case "connect", "reconnect":
-      connect(reconnecting: call.method == "reconnect", result: result)
+      connect(reconnecting: call.method == "reconnect",
+              identifier: (call.arguments as? String).flatMap(UUID.init(uuidString:)),
+              result: result)
     case "disconnect":
       close(error: FlutterError(code: "cancelled", message: "Соединение закрыто.", details: nil))
       result(nil)
+    case "rename":
+      guard let name = call.arguments as? String,
+            name.range(of: #"^DTU_EXP_V2(?:-[A-Za-z0-9_-]{1,8})?$"#, options: .regularExpression) != nil else {
+        result(FlutterError(code: "invalid", message: "Недопустимое имя DTU.", details: nil))
+        return
+      }
+      guard let nameWriter else {
+        result(FlutterError(code: "unsupported", message: "Плата не предоставила характеристику записи имени.", details: nil))
+        return
+      }
+      write([Data(name.utf8)], to: nameWriter, result: result)
     case "read":
       write([250, 251, 252].map { packet([$0]) }, result: result)
     case "readDebugReport":
@@ -114,8 +133,20 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
     }
   }
 
-  private func connect(reconnecting: Bool, result: @escaping FlutterResult) {
-    guard pendingConnect == nil, peripheral == nil else {
+  private func discover(result: @escaping FlutterResult) {
+    guard pendingConnect == nil, pendingDiscovery == nil, peripheral == nil else {
+      result(FlutterError(code: "busy", message: "Соединение уже открыто.", details: nil))
+      return
+    }
+    pendingDiscovery = result
+    candidates.removeAll()
+    setConnectionTimeout("Не удалось начать поиск Bluetooth.")
+    if central.state == .poweredOn { startScan() }
+    else if central.state != .unknown && central.state != .resetting { bluetoothUnavailable() }
+  }
+
+  private func connect(reconnecting: Bool, identifier: UUID?, result: @escaping FlutterResult) {
+    guard pendingConnect == nil, pendingDiscovery == nil, peripheral == nil else {
       result(FlutterError(code: "busy", message: "Соединение уже открыто.", details: nil))
       return
     }
@@ -123,7 +154,7 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
       result(FlutterError(code: "no_device", message: "Нет сохранённой DTU.", details: nil))
       return
     }
-    self.reconnecting = reconnecting
+    targetIdentifier = reconnecting ? lastIdentifier : identifier
     pendingConnect = result
     retryAvailable = true
     setConnectionTimeout("DTU не обнаружена. Проверь питание и поднеси плату ближе к Mac.")
@@ -146,14 +177,28 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
   }
 
   private func startScan() {
-    guard pendingConnect != nil, peripheral == nil, retryScan == nil, !central.isScanning else { return }
+    guard (pendingConnect != nil || pendingDiscovery != nil), peripheral == nil,
+          retryScan == nil, !central.isScanning else { return }
     central.scanForPeripherals(withServices: nil)
+    if pendingDiscovery != nil {
+      connectionTimeout?.cancel()
+      let finish = DispatchWorkItem { [weak self] in
+        guard let self, let result = self.pendingDiscovery else { return }
+        self.pendingDiscovery = nil
+        self.central.stopScan()
+        result(self.candidates.sorted { $0.key.uuidString < $1.key.uuidString }
+          .map { ["id": $0.key.uuidString, "name": $0.value] })
+        self.candidates.removeAll()
+      }
+      connectionTimeout = finish
+      DispatchQueue.main.asyncAfter(deadline: .now() + 4, execute: finish)
+    }
   }
 
   func centralManagerDidUpdateState(_ manager: CBCentralManager) {
     if manager.state == .poweredOn { startScan() }
     else if manager.state != .unknown && manager.state != .resetting {
-      if pendingConnect != nil || peripheral != nil {
+      if pendingConnect != nil || pendingDiscovery != nil || peripheral != nil {
         bluetoothUnavailable()
       }
     }
@@ -161,10 +206,18 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
 
   func centralManager(_ manager: CBCentralManager, didDiscover device: CBPeripheral,
                       advertisementData: [String: Any], rssi: NSNumber) {
-    guard pendingConnect != nil, peripheral == nil else { return }
+    guard (pendingConnect != nil || pendingDiscovery != nil), peripheral == nil else { return }
     let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? device.name ?? ""
-    guard ["T238DTU", "DTU_EXP_V2"].contains(name.uppercased()) else { return }
-    guard !reconnecting || device.identifier == lastIdentifier else { return }
+    if let targetIdentifier {
+      guard targetIdentifier == device.identifier else { return }
+    } else {
+      let normalized = name.uppercased()
+      guard ["T238DTU", "DTU_EXP_V2"].contains(normalized) || normalized.hasPrefix("DTU_EXP_V2-") else { return }
+    }
+    if pendingDiscovery != nil {
+      candidates[device.identifier] = name
+      return
+    }
     manager.stopScan()
     setConnectionTimeout("DTU найдена, но подключение не завершилось. Поднеси плату ближе к Mac и отключи её от телефона.")
     peripheral = device
@@ -175,7 +228,7 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
 
   func centralManager(_ manager: CBCentralManager, didConnect device: CBPeripheral) {
     guard device === peripheral else { return }
-    device.discoverServices([CBUUID(string: "FFE0"), CBUUID(string: "FFE5")])
+    device.discoverServices(["FFE0", "FFE5", "FF90"].map { CBUUID(string: $0) })
   }
 
   func centralManager(_ manager: CBCentralManager, didFailToConnect device: CBPeripheral, error: Error?) {
@@ -200,6 +253,8 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
     peripheral = nil
     receiver = nil
     writer = nil
+    nameWriter = nil
+    activeWriter = nil
     setConnectionTimeout(message)
     let retry = DispatchWorkItem { [weak self] in
       self?.retryScan = nil
@@ -211,18 +266,28 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
 
   func peripheral(_ device: CBPeripheral, didDiscoverServices error: Error?) {
     guard device === peripheral else { return }
-    guard error == nil, let services = device.services, services.count == 2 else {
+    guard error == nil, let services = device.services,
+          Set(["FFE0", "FFE5"]).isSubset(of: services.map { $0.uuid.uuidString }) else {
       fail("На устройстве нет служб протокола T238 V2.0.")
       return
     }
     for service in services {
-      let uuid = service.uuid.uuidString == "FFE0" ? "FFE4" : "FFE9"
-      device.discoverCharacteristics([CBUUID(string: uuid)], for: service)
+      let characteristics = ["FFE0": "FFE4", "FFE5": "FFE9", "FF90": "FF91"]
+      if let uuid = characteristics[service.uuid.uuidString] {
+        device.discoverCharacteristics([CBUUID(string: uuid)], for: service)
+      }
     }
   }
 
   func peripheral(_ device: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
     guard device === peripheral else { return }
+    if service.uuid.uuidString == "FF90" {
+      if error == nil, let characteristic = service.characteristics?.first,
+         !characteristic.properties.intersection([.write, .writeWithoutResponse]).isEmpty {
+        nameWriter = characteristic
+      }
+      return
+    }
     guard error == nil, let characteristic = service.characteristics?.first else {
       fail("Не найдена характеристика протокола T238.")
       return
@@ -252,7 +317,7 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
   }
 
   func peripheral(_ device: CBPeripheral, didWriteValueFor characteristic: CBCharacteristic, error: Error?) {
-    guard device === peripheral, characteristic === writer, pendingWrite != nil else { return }
+    guard device === peripheral, characteristic === activeWriter, pendingWrite != nil else { return }
     if let error { fail(error.localizedDescription) }
     else { sendAfterPause() }
   }
@@ -261,12 +326,13 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
     if device === peripheral, pendingWrite != nil { sendNext() }
   }
 
-  private func write(_ frames: [Data], result: @escaping FlutterResult) {
-    guard pendingConnect == nil, pendingWrite == nil, peripheral != nil, writer != nil else {
+  private func write(_ frames: [Data], to destination: CBCharacteristic? = nil, result: @escaping FlutterResult) {
+    guard pendingConnect == nil, pendingWrite == nil, peripheral != nil, let destination = destination ?? writer else {
       result(FlutterError(code: "not_ready", message: "DTU не готова к обмену.", details: nil))
       return
     }
     pendingWrite = result
+    activeWriter = destination
     packets = frames
     let timeout = DispatchWorkItem { [weak self] in self?.fail("DTU не приняла запрос.") }
     writeTimeout = timeout
@@ -280,11 +346,12 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
   }
 
   private func sendNext() {
-    guard let device = peripheral, let writer, pendingWrite != nil else { return }
+    guard let device = peripheral, let writer = activeWriter, pendingWrite != nil else { return }
     guard !packets.isEmpty else {
       writeTimeout?.cancel()
       let result = pendingWrite
       pendingWrite = nil
+      activeWriter = nil
       result?(nil)
       return
     }
@@ -317,7 +384,13 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
     peripheral = nil
     receiver = nil
     writer = nil
+    nameWriter = nil
+    activeWriter = nil
     packets.removeAll()
+    pendingDiscovery?(error)
+    pendingDiscovery = nil
+    targetIdentifier = nil
+    candidates.removeAll()
     pendingConnect?(error)
     pendingWrite?(error)
     pendingConnect = nil
