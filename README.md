@@ -43,6 +43,12 @@ The Linux packages must be built on Linux and use BlueZ at runtime. The macOS bu
 - **The trigger or selector responds intermittently.** T238 recommends checking the battery connector and trying a known-good compatible battery. [T238 FAQ](https://t238.net/pages/why-are-triggers-and-selectors-not-effective-in-all-cases)
 - **An input does not change in the sensor monitor.** T238 lists a sensor fault or an installation issue as possible causes. If the selector responds but both the trigger and Bluetooth fail on a V2.0, T238 documents an inter-board connection fault as one possible cause. [T238 troubleshooting manual](https://t238.net/blogs/v2/dtu-troubleshooting-manual)
 
+#### Field report: sector gear sensor stops responding after assembly
+
+On one T238 DTU V2.0, the red `Gear Sensor` indicator changed state with the gearbox open, then stopped responding once the gearbox was assembled. With the battery disconnected, the owner moved the sensor slightly closer to the sector gear. After reassembly, the indicator responded again during a bench check with the motor disconnected. The purple `Gear Led` stayed on in this case, so the owner used the red `Gear Sensor` to verify the change.
+
+This resolved the sensor detection issue on that unit. Later missed shots in single-fire mode were still observed, and their cause was not established.
+
 DTU Monitor is an independent project. The repository does not include the manufacturer's APK or firmware.
 
 License: [MIT](LICENSE).
@@ -87,6 +93,12 @@ flutter run
 - **Новое приложение производителя не видит V2 EXP.** T238 рекомендует проверить имя платы в старом приложении и для V2 EXP установить `DTU_EXP_V2`. Перед повторным поиском отключись от платы в старом приложении. DTU Monitor также распознаёт имя `T238DTU`. [Инструкция T238 по имени платы](https://t238.net/blogs/dtu-failure/renaming-your-dtu-exp)
 - **Спуск или селектор срабатывает нестабильно.** T238 предлагает проверить контакт в разъёме аккумулятора и попробовать заведомо исправный совместимый аккумулятор. [FAQ T238](https://t238.net/pages/why-are-triggers-and-selectors-not-effective-in-all-cases)
 - **В мониторе датчиков не меняется состояние входа.** Среди возможных причин T238 указывает неисправность датчика и проблему с установкой. Для V2.0, где селектор работает, но одновременно отказали спуск и Bluetooth, производитель описывает случай с нарушением контакта между двумя платами. [Руководство T238 по диагностике](https://t238.net/blogs/v2/dtu-troubleshooting-manual)
+
+#### Практический случай: датчик секторной перестаёт работать после сборки
+
+На одной T238 DTU V2.0 красный индикатор `Gear Sensor` менял состояние на открытом гирбоксе, а после сборки переставал реагировать. При отключённом аккумуляторе владелец немного сместил датчик ближе к секторной шестерне. После сборки индикатор снова менял состояние при стендовой проверке с отключённым мотором. Фиолетовый `Gear Led` в этом случае горел постоянно, поэтому для проверки использовали красный `Gear Sensor`.
+
+На этой плате удалось восстановить считывание секторной шестерни. Позже на одиночных снова наблюдались пропуски. Их причина осталась неизвестной.
 
 DTU Monitor — независимый проект. APK и прошивки производителя в репозитории отсутствуют.
 
