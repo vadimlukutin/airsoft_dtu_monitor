@@ -1,0 +1,21 @@
+name: airsoft_dtu_monitor
+description: Bluetooth diagnostics and settings for airsoft DTUs.
+publish_to: none
+version: 0.3.11+22
+environment:
+  sdk: ^3.12.2
+dependencies:
+  dbus: ^0.7.15
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.1
+  package_info_plus: 9.0.1
+  airsoft_dtu_monitor_ui_kit:
+    path: ../ui_kit
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

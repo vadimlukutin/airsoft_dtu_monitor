@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=DTU Monitor
+Comment=Диагностика страйкбольных DTU по Bluetooth
+Exec=/opt/dtu-monitor/airsoft_dtu_monitor
+Icon=dtu-monitor
+Terminal=false
+Categories=Utility;
