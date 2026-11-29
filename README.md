@@ -45,7 +45,7 @@ The Linux packages must be built on Linux and use BlueZ at runtime. The macOS bu
 
 #### Field report: sector gear sensor stops responding after assembly
 
-On one T238 DTU V2.0, the red `Gear Sensor` indicator changed state with the gearbox open, then stopped responding once the gearbox was assembled. With the battery disconnected, the owner moved the sensor slightly closer to the sector gear. After reassembly, the indicator responded again during a bench check with the motor disconnected. The purple `Gear Led` stayed on in this case, so the owner used the red `Gear Sensor` to verify the change.
+On one T238 DTU V2.0, the red `Gear Sensor` indicator changed state with the gearbox open, then stopped responding once the gearbox was assembled. The owner moved the sensor slightly closer to the sector gear. After reassembly, the indicator responded again. The purple `Gear Led` stayed on in this case, so the owner used the red `Gear Sensor` to verify the change.
 
 This resolved the sensor detection issue on that unit. Later missed shots in single-fire mode were still observed, and their cause was not established.
 
@@ -96,7 +96,7 @@ flutter run
 
 #### Практический случай: датчик секторной перестаёт работать после сборки
 
-На одной T238 DTU V2.0 красный индикатор `Gear Sensor` менял состояние на открытом гирбоксе, а после сборки переставал реагировать. При отключённом аккумуляторе владелец немного сместил датчик ближе к секторной шестерне. После сборки индикатор снова менял состояние при стендовой проверке с отключённым мотором. Фиолетовый `Gear Led` в этом случае горел постоянно, поэтому для проверки использовали красный `Gear Sensor`.
+На одной T238 DTU V2.0 красный индикатор `Gear Sensor` менял состояние на открытом гирбоксе, а после сборки переставал реагировать. Владелец немного сместил датчик ближе к секторной шестерне. После сборки индикатор снова менял состояние. Фиолетовый `Gear Led` в этом случае горел постоянно, поэтому для проверки использовали красный `Gear Sensor`.
 
 На этой плате удалось восстановить считывание секторной шестерни. Позже на одиночных снова наблюдались пропуски. Их причина осталась неизвестной.
 
