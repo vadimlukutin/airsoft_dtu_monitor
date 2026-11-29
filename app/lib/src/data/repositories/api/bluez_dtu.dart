@@ -3,11 +3,14 @@ import 'dart:async';
 import 'package:dbus/dbus.dart';
 import 'package:flutter/services.dart';
 
+import 'desktop_dtu.dart';
+import 'dtu_protocol.dart';
+
 const _adapterInterface = 'org.bluez.Adapter1';
 const _deviceInterface = 'org.bluez.Device1';
 const _characteristicInterface = 'org.bluez.GattCharacteristic1';
 
-class BluezDtu {
+class BluezDtu implements DesktopDtu {
   final _events = StreamController<Uint8List>.broadcast();
   DBusClient? _client;
   DBusRemoteObject? _device;
@@ -20,8 +23,10 @@ class BluezDtu {
   int _generation = 0;
   String _writeType = 'request';
 
+  @override
   Stream<Uint8List> get packets => _events.stream;
 
+  @override
   Future<List<Map<String, String>>> discover() async {
     final client = DBusClient.system();
     DBusRemoteObject? adapter;
@@ -70,6 +75,7 @@ class BluezDtu {
       const {'DTU_EXP_V2', 'T238DTU'}.contains(name.toUpperCase()) ||
       name.toUpperCase().startsWith('DTU_EXP_V2-');
 
+  @override
   Future<String> connect({bool reconnect = false, String? address}) async {
     final client = DBusClient.system();
     _client = client;
@@ -177,6 +183,7 @@ class BluezDtu {
     }
   }
 
+  @override
   Future<void> disconnect() async {
     _generation++;
     final device = _device;
@@ -204,28 +211,20 @@ class BluezDtu {
     }
   }
 
+  @override
   Future<void> write(List<int> payload, {bool unsignedChecksum = false}) async {
     final writer = _writer;
     if (writer == null) {
       throw PlatformException(code: 'not_ready', message: 'DTU не подключена.');
     }
-    final sum = payload.fold(
-      payload.length,
-      (sum, byte) => sum + (byte >= 128 ? byte - 256 : byte),
+    return _writeValue(
+      writer,
+      _writeType,
+      DtuProtocol.encodeRequest(payload, unsignedChecksum: unsignedChecksum),
     );
-    final complement = ~sum;
-    final checksum =
-        (unsignedChecksum ? complement & 255 : complement).remainder(255) & 255;
-    return _writeValue(writer, _writeType, [
-      255,
-      255,
-      0,
-      payload.length,
-      ...payload,
-      checksum,
-    ]);
   }
 
+  @override
   Future<void> rename(String name) async {
     final writer = _nameWriter;
     if (writer == null) {

@@ -5,11 +5,17 @@ import 'package:flutter/services.dart';
 
 import '../api/dtu_protocol.dart';
 import '../api/bluez_dtu.dart';
+import '../api/desktop_dtu.dart';
+import '../api/windows_dtu.dart';
 import '../data_models/dtu_setting.dart';
 import '../data_models/telemetry.dart';
 
 class DtuRepository {
-  final _linux = Platform.isLinux ? BluezDtu() : null;
+  final DesktopDtu? _desktop = switch (Platform.operatingSystem) {
+    'linux' => BluezDtu(),
+    'windows' => WindowsDtu(),
+    _ => null,
+  };
 
   static const _channel = MethodChannel('dev.vadim.l.airsoft.dtu.monitor/ble');
   static const _notifications = EventChannel(
@@ -43,7 +49,7 @@ class DtuRepository {
 
   Future<List<({String id, String name})>> discover() async {
     final devices =
-        await (_linux?.discover() ??
+        await (_desktop?.discover() ??
             _channel.invokeListMethod<Map<Object?, Object?>>('discover')) ??
         [];
     return [
@@ -53,16 +59,16 @@ class DtuRepository {
   }
 
   Future<String> connectTo(String id) async =>
-      (await (_linux?.connect(address: id) ??
+      (await (_desktop?.connect(address: id) ??
           _channel.invokeMethod<String>('connect', id))) ??
       (throw PlatformException(code: 'ble', message: 'DTU не найдена.'));
 
   Future<String> connect() async =>
-      await (_linux?.connect() ?? _channel.invokeMethod<String>('connect')) ??
+      await (_desktop?.connect() ?? _channel.invokeMethod<String>('connect')) ??
       (throw PlatformException(code: 'ble', message: 'DTU не найдена.'));
 
   Future<String> reconnect() async =>
-      await (_linux?.connect(reconnect: true) ??
+      await (_desktop?.connect(reconnect: true) ??
           _channel.invokeMethod<String>('reconnect')) ??
       (throw PlatformException(code: 'ble', message: 'DTU не найдена.'));
 
@@ -73,16 +79,17 @@ class DtuRepository {
     if (!isValidBluetoothName(name)) {
       throw ArgumentError.value(name, 'name');
     }
-    return _linux?.rename(name) ?? _channel.invokeMethod<void>('rename', name);
+    return _desktop?.rename(name) ??
+        _channel.invokeMethod<void>('rename', name);
   }
 
   Future<void> disconnect() =>
-      _linux?.disconnect() ?? _channel.invokeMethod<void>('disconnect');
+      _desktop?.disconnect() ?? _channel.invokeMethod<void>('disconnect');
 
   Stream<DtuSensors> get sensors => _sensors.stream;
 
   Stream<Telemetry> get telemetry =>
-      (_linux?.packets ??
+      (_desktop?.packets ??
               _notifications.receiveBroadcastStream().cast<Uint8List>())
           .map((packet) {
             if (_debug.hasListener) {
@@ -101,8 +108,8 @@ class DtuRepository {
     _protocol.resetTelemetry();
     if (probeSensors) _trace('0xF9, экспериментальное чтение входов');
     _trace('отчёт тока, температуры и напряжения');
-    final linux = _linux;
-    if (linux == null) {
+    final desktop = _desktop;
+    if (desktop == null) {
       await _channel.invokeMethod<void>(
         probeSensors ? 'readDebugReport' : 'read',
       );
@@ -115,7 +122,7 @@ class DtuRepository {
         if (index > 0) {
           await Future<void>.delayed(const Duration(milliseconds: 15));
         }
-        await linux.write([command]);
+        await desktop.write([command]);
       }
     }
   }
@@ -134,7 +141,7 @@ class DtuRepository {
           onTimeout: (sink) => sink.add(-1),
         )
         .first;
-    await (_linux?.write([DtuProtocol.sensorProbe]) ??
+    await (_desktop?.write([DtuProtocol.sensorProbe]) ??
         _channel.invokeMethod<void>('readTrigger'));
     await reply;
   }
@@ -148,12 +155,12 @@ class DtuRepository {
       if (seen.add(sample.$1) && seen.length == ids.length) done.complete();
     });
     try {
-      final linux = _linux;
-      if (linux == null) {
+      final desktop = _desktop;
+      if (desktop == null) {
         await _channel.invokeMethod<void>('readStats');
       } else {
         for (final id in ids) {
-          await linux.write([253, id], unsignedChecksum: true);
+          await desktop.write([253, id], unsignedChecksum: true);
         }
       }
       await done.future.timeout(
@@ -174,7 +181,7 @@ class DtuRepository {
       }
     });
     try {
-      await (_linux?.write([253, setting.readId], unsignedChecksum: true) ??
+      await (_desktop?.write([253, setting.readId], unsignedChecksum: true) ??
           _channel.invokeMethod<void>('readSetting', setting.readId));
       return await reply.future.timeout(const Duration(seconds: 2));
     } finally {
@@ -185,23 +192,26 @@ class DtuRepository {
   Future<void> writeSetting(DtuSetting setting, int value) {
     _trace('запись ${setting.name}=$value');
     final payload = [setting.writeId, setting.encode(value)];
-    return _linux?.write(payload) ??
+    return _desktop?.write(payload) ??
         _channel.invokeMethod<void>('writeSetting', payload);
   }
 
   Future<void> setSensorMonitor(bool enabled) {
     _trace('монитор датчиков: $enabled');
-    return _linux?.write([14, enabled ? 1 : 0], unsignedChecksum: true) ??
+    return _desktop?.write([14, enabled ? 1 : 0], unsignedChecksum: true) ??
         _channel.invokeMethod<void>('monitor', enabled);
   }
 
   Future<String> logPath() async {
-    if (_linux == null) {
+    if (_desktop == null) {
       return (await _channel.invokeMethod<String>('logPath'))!;
     }
-    final home = Platform.environment['HOME'] ?? Directory.current.path;
-    final state =
-        Platform.environment['XDG_STATE_HOME'] ?? '$home/.local/state';
+    final home =
+        Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'] ??
+        Directory.current.path;
+    final state = Platform.isWindows
+        ? Platform.environment['LOCALAPPDATA'] ?? '$home/AppData/Local'
+        : Platform.environment['XDG_STATE_HOME'] ?? '$home/.local/state';
     final folder = await Directory(
       '$state/dtu-monitor',
     ).create(recursive: true);
@@ -209,11 +219,13 @@ class DtuRepository {
   }
 
   Future<String?> shareLog(String text) async {
-    if (_linux == null) {
+    if (_desktop == null) {
       return _channel.invokeMethod<String>('shareLog', text);
     }
     try {
-      final home = Platform.environment['HOME'] ?? Directory.current.path;
+      final home =
+          Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'] ??
+          Directory.current.path;
       final downloads = Directory('$home/Downloads');
       final folder = await downloads.exists() ? downloads.path : home;
       final file = File(

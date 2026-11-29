@@ -286,7 +286,7 @@ class _DiagnosticsWorkbenchState extends State<DiagnosticsWorkbench>
                 onPressed: rows.isEmpty ? null : session.share,
                 icon: const Icon(Icons.share_outlined),
                 label: Text(
-                  Platform.isLinux || Platform.isMacOS
+                  Platform.isLinux || Platform.isMacOS || Platform.isWindows
                       ? 'Сохранить .txt'
                       : 'Поделиться .txt',
                 ),
@@ -294,7 +294,8 @@ class _DiagnosticsWorkbenchState extends State<DiagnosticsWorkbench>
             ],
           ),
         ),
-        if ((Platform.isLinux || Platform.isMacOS) && session.message != null)
+        if ((Platform.isLinux || Platform.isMacOS || Platform.isWindows) &&
+            session.message != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             child: SelectableText(session.message!),

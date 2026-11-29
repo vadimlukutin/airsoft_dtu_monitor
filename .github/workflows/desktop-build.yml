@@ -1,0 +1,71 @@
+name: Build desktop packages
+
+on:
+  push:
+    branches: [codex/desktop-build]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Linux ${{ matrix.arch }} ${{ matrix.distro.format }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    container: ${{ matrix.distro.image }}
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+        distro:
+          - image: debian:12
+            format: deb
+            install: apt-get update && apt-get install -y --no-install-recommends ca-certificates clang cmake curl git libglu1-mesa libgtk-3-dev libstdc++-12-dev ninja-build pkg-config unzip xz-utils zip
+          - image: fedora:43
+            format: rpm
+            install: dnf install -y ca-certificates clang cmake curl findutils gcc-c++ git gtk3-devel mesa-libGLU ninja-build pkgconf-pkg-config rpm-build tar unzip which xz zip gzip
+    steps:
+      - name: Install dependencies
+        run: ${{ matrix.distro.install }}
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        run: git clone -q --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git /tmp/flutter
+      - name: Build package
+        working-directory: app
+        env:
+          FLUTTER_BIN: /tmp/flutter/bin/flutter
+        run: ./scripts/build-linux.sh --${{ matrix.distro.format }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dtu-monitor-linux-${{ matrix.arch }}-${{ matrix.distro.format }}
+          path: app/build/dist/linux/v*/*.${{ matrix.distro.format }}
+          if-no-files-found: error
+  windows:
+    name: Windows x64
+    runs-on: windows-2025
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Flutter
+        run: |
+          git clone -q --depth 1 --branch 3.44.9 https://github.com/flutter/flutter.git "$env:RUNNER_TEMP/flutter"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:RUNNER_TEMP/flutter/bin" >> $env:GITHUB_PATH
+      - name: Build portable Windows bundle
+        run: |
+          flutter build windows --release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $bundle = 'build/windows/x64/runner/Release'
+          if (!(Test-Path "$bundle/airsoft_dtu_monitor.exe")) { throw "Missing Windows executable" }
+          Compress-Archive -Path "$bundle/*" -DestinationPath 'dtu_monitor_v0.3.13_b24_windows_x64.zip'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dtu-monitor-windows-x64
+          path: app/dtu_monitor_v0.3.13_b24_windows_x64.zip
+          if-no-files-found: error

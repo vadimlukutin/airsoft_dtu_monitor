@@ -16,6 +16,27 @@ class DtuProtocol {
 
   final void Function(int status, List<int> payload)? onSensorProbe;
 
+  static Uint8List encodeRequest(
+    List<int> payload, {
+    bool unsignedChecksum = false,
+  }) {
+    final sum = payload.fold(
+      payload.length,
+      (sum, byte) => sum + (byte >= 128 ? byte - 256 : byte),
+    );
+    final complement = ~sum;
+    final checksum =
+        (unsignedChecksum ? complement & 255 : complement).remainder(255) & 255;
+    return Uint8List.fromList([
+      255,
+      255,
+      0,
+      payload.length,
+      ...payload,
+      checksum,
+    ]);
+  }
+
   static const sensorProbe = 0xf9;
   static const requests = [0xfa, 0xfb, 0xfc];
   final _buffer = <int>[];
