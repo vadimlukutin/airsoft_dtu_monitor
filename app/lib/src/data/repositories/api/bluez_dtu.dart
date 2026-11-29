@@ -12,6 +12,8 @@ class BluezDtu {
   DBusClient? _client;
   DBusRemoteObject? _device;
   DBusRemoteObject? _writer;
+  DBusRemoteObject? _nameWriter;
+  String _nameWriteType = 'request';
   StreamSubscription<DBusPropertiesChangedSignal>? _deviceChanges;
   StreamSubscription<DBusPropertiesChangedSignal>? _values;
   String? _lastAddress;
@@ -20,7 +22,55 @@ class BluezDtu {
 
   Stream<Uint8List> get packets => _events.stream;
 
-  Future<String> connect({bool reconnect = false}) async {
+  Future<List<Map<String, String>>> discover() async {
+    final client = DBusClient.system();
+    DBusRemoteObject? adapter;
+    try {
+      final objects = await _objects(client);
+      final path = objects.entries
+          .where(
+            (e) => e.value[_adapterInterface]?['Powered']?.asBoolean() == true,
+          )
+          .firstOrNull
+          ?.key;
+      if (path == null) {
+        throw PlatformException(
+          code: 'adapter',
+          message: 'Включи Bluetooth в Linux.',
+        );
+      }
+      final active = _object(client, path);
+      await active.callMethod(_adapterInterface, 'SetDiscoveryFilter', [
+        DBusDict.stringVariant({'Transport': const DBusString('le')}),
+      ]);
+      await active.callMethod(_adapterInterface, 'StartDiscovery', const []);
+      adapter = active;
+      await Future<void>.delayed(const Duration(seconds: 4));
+      final found = <String, String>{};
+      for (final entry in (await _objects(client)).entries) {
+        if (!entry.key.value.startsWith('${path.value}/')) continue;
+        final properties = entry.value[_deviceInterface];
+        final name = properties?['Name']?.asString();
+        final id = properties?['Address']?.asString();
+        if (id != null && name != null && _matchesName(name)) found[id] = name;
+      }
+      return [
+        for (final item in found.entries) {'id': item.key, 'name': item.value},
+      ];
+    } finally {
+      try {
+        await adapter?.callMethod(_adapterInterface, 'StopDiscovery', const []);
+      } finally {
+        await client.close();
+      }
+    }
+  }
+
+  static bool _matchesName(String name) =>
+      const {'DTU_EXP_V2', 'T238DTU'}.contains(name.toUpperCase()) ||
+      name.toUpperCase().startsWith('DTU_EXP_V2-');
+
+  Future<String> connect({bool reconnect = false, String? address}) async {
     final client = DBusClient.system();
     _client = client;
     final generation = ++_generation;
@@ -42,7 +92,7 @@ class BluezDtu {
         client,
         adapter.key,
         generation,
-        reconnect ? _lastAddress : null,
+        reconnect ? _lastAddress : address,
       );
       _check(generation);
       final device = _object(client, candidate.key);
@@ -65,6 +115,13 @@ class BluezDtu {
         switch (uuid) {
           case '0000ffe4-0000-1000-8000-00805f9b34fb':
             receiver = _object(client, entry.key);
+          case '0000ff91-0000-1000-8000-00805f9b34fb':
+            final flags = properties?['Flags']?.asStringArray() ?? [];
+            if (flags.contains('write') ||
+                flags.contains('write-without-response')) {
+              _nameWriter = _object(client, entry.key);
+              _nameWriteType = flags.contains('write') ? 'request' : 'command';
+            }
           case '0000ffe9-0000-1000-8000-00805f9b34fb':
             _writer = _object(client, entry.key);
             final flags = properties?['Flags']?.asStringArray();
@@ -129,6 +186,7 @@ class BluezDtu {
     _device = null;
     _client = null;
     _writer = null;
+    _nameWriter = null;
     _values = null;
     _deviceChanges = null;
     try {
@@ -158,7 +216,7 @@ class BluezDtu {
     final complement = ~sum;
     final checksum =
         (unsignedChecksum ? complement & 255 : complement).remainder(255) & 255;
-    final packet = DBusArray.byte([
+    return _writeValue(writer, _writeType, [
       255,
       255,
       0,
@@ -166,11 +224,29 @@ class BluezDtu {
       ...payload,
       checksum,
     ]);
+  }
+
+  Future<void> rename(String name) async {
+    final writer = _nameWriter;
+    if (writer == null) {
+      throw PlatformException(
+        code: 'unsupported',
+        message: 'Плата не предоставила характеристику записи имени.',
+      );
+    }
+    await _writeValue(writer, _nameWriteType, name.codeUnits);
+  }
+
+  Future<void> _writeValue(
+    DBusRemoteObject writer,
+    String type,
+    List<int> bytes,
+  ) async {
     try {
       await writer
           .callMethod(_characteristicInterface, 'WriteValue', [
-            packet,
-            DBusDict.stringVariant({'type': DBusString(_writeType)}),
+            DBusArray.byte(bytes),
+            DBusDict.stringVariant({'type': DBusString(type)}),
           ])
           .timeout(const Duration(seconds: 5));
     } catch (error) {
@@ -199,11 +275,11 @@ class BluezDtu {
         for (final entry in objects.entries) {
           if (!entry.key.value.startsWith('${adapterPath.value}/')) continue;
           final data = entry.value[_deviceInterface];
-          final name = data?['Name']?.asString().toUpperCase();
+          final name = data?['Name']?.asString();
           final candidateAddress = data?['Address']?.asString();
           if (address != null
               ? candidateAddress == address
-              : name == 'DTU_EXP_V2' || name == 'T238DTU') {
+              : name != null && _matchesName(name)) {
             return entry;
           }
         }
