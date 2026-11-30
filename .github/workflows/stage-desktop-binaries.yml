@@ -1,0 +1,60 @@
+name: Stage DTU Monitor 0.3.14 desktop binaries
+
+on:
+  push:
+    branches: [codex/release-0.3.14-artifacts]
+
+permissions:
+  actions: read
+  contents: write
+
+jobs:
+  stage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Wait for the desktop builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          run_api="repos/$GITHUB_REPOSITORY/actions/runs/46360817965"
+          while [ "$(gh api "$run_api" --jq .status)" != completed ]; do
+            sleep 20
+          done
+          test "$(gh api "$run_api" --jq .conclusion)" = success
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 46360817965
+          pattern: dtu-monitor-*
+          merge-multiple: true
+          path: artifacts
+      - name: Verify and stage packages
+        shell: bash
+        run: |
+          version=0.3.14
+          build=25
+          destination="downloads/v${version}"
+          mkdir -p "$destination"
+          for arch in amd64 arm64; do
+            file="artifacts/dtu-monitor_${version}-${build}_${arch}.deb"
+            test "$(dpkg-deb -f "$file" Version)" = "${version}-${build}"
+            test "$(dpkg-deb -f "$file" Architecture)" = "$arch"
+            cp "$file" "$destination/"
+          done
+          for arch in x86_64 aarch64; do
+            file="artifacts/dtu-monitor-${version}-${build}.${arch}.rpm"
+            test "$(od -An -tx1 -N4 "$file" | tr -d ' \n')" = edabeedb
+            cp "$file" "$destination/"
+          done
+          archive="artifacts/dtu_monitor_v${version}_b${build}_windows_x64.zip"
+          unzip -tq "$archive"
+          unzip -Z1 "$archive" | grep -Fx airsoft_dtu_monitor.exe
+          cp "$archive" "$destination/"
+          git config user.name github-actions[bot]
+          git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git add -f "$destination"
+          git commit -m 'Stage DTU Monitor 0.3.14 desktop binaries'
+          git push origin HEAD:"$GITHUB_REF"
