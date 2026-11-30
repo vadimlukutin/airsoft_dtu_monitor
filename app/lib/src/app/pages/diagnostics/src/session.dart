@@ -187,19 +187,25 @@ class DiagnosticsSession extends ChangeNotifier {
 
   void _onSensors(DtuSensors data) {
     if (!monitoring && !debugging) return;
-    final previous = sensors?.values;
+    final previous = sensors;
     sensors = data;
     if (debugging) {
       _recordChanges(_sensorValues(data));
       _notify();
       return;
     }
-    final changes = data.values.entries
-        .where((item) => previous?[item.key] != item.value)
-        .map((item) => '${_sensorLogLabel(item.key)}=${item.value ? 1 : 0}')
-        .join(', ');
+    final previousValues = previous?.values;
+    final changes = [
+      for (final item in data.values.entries)
+        if (previousValues?[item.key] != item.value)
+          '${_sensorLogLabel(item.key)}=${item.value ? 1 : 0}',
+    ];
+    final pressed = _triggerPressed(data);
+    if (previous == null || _triggerPressed(previous) != pressed) {
+      changes.add('$_opticalTrigger=${pressed ? 'нажатие' : 'отпускание'}');
+    }
     if (recording && changes.isNotEmpty) {
-      _add('Датчики | $changes');
+      _add('Датчики | ${changes.join(' | ')}');
     } else {
       _notify();
     }
@@ -244,7 +250,7 @@ class DiagnosticsSession extends ChangeNotifier {
     _debugValues.clear();
     _debugValues.addAll({
       for (final key in _sensorValues(const DtuSensors(0, 0)).keys) key: '—',
-      'Триггер F9': '—',
+      _f9Trigger: '—',
       for (final label in _statLabels.values) label: '—',
       ..._telemetryValues(null),
       ..._settingsSnapshot(),
@@ -317,12 +323,14 @@ class DiagnosticsSession extends ChangeNotifier {
   static String _sensorLogLabel(String label) =>
       label == 'Gear Sensor' ? 'Gear Sensor (FFE4 / 0x0E / бит 5)' : label;
 
+  static const _opticalTrigger = 'Спуск по оптическим датчикам';
+  static const _f9Trigger = 'Триггер F9';
+  static bool _triggerPressed(DtuSensors data) => data.optical & 0x1f != 0;
+
   static Map<String, String> _sensorValues(DtuSensors data) => {
     for (final item in data.values.entries)
       _sensorLogLabel(item.key): item.value ? '1' : '0',
-    'Спуск по оптическим датчикам': data.optical & 0x1f != 0
-        ? 'нажатие'
-        : 'отпускание',
+    _opticalTrigger: _triggerPressed(data) ? 'нажатие' : 'отпускание',
   };
 
   Map<String, String> _settingsSnapshot() => {
@@ -358,7 +366,7 @@ class DiagnosticsSession extends ChangeNotifier {
       _ => 'неизвестное состояние',
     };
     _recordChanges({
-      'Триггер F9': '$stage (0x${value.toRadixString(16).padLeft(2, '0')})',
+      _f9Trigger: '$stage (0x${value.toRadixString(16).padLeft(2, '0')})',
     });
   }
 
