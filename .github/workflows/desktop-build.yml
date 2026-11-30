@@ -63,9 +63,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $bundle = 'build/windows/x64/runner/Release'
           if (!(Test-Path "$bundle/airsoft_dtu_monitor.exe")) { throw "Missing Windows executable" }
-          Compress-Archive -Path "$bundle/*" -DestinationPath 'dtu_monitor_v0.3.13_b24_windows_x64.zip'
+          $versionLine = Select-String -Path 'pubspec.yaml' -Pattern '^version:\s+(\d+\.\d+\.\d+)\+(\d+)$'
+          if (!$versionLine) { throw 'Missing version and build number in pubspec.yaml' }
+          $version = $versionLine.Matches[0].Groups[1].Value
+          $build = $versionLine.Matches[0].Groups[2].Value
+          Compress-Archive -Path "$bundle/*" -DestinationPath "dtu_monitor_v${version}_b${build}_windows_x64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: dtu-monitor-windows-x64
-          path: app/dtu_monitor_v0.3.13_b24_windows_x64.zip
+          path: app/dtu_monitor_v*_b*_windows_x64.zip
           if-no-files-found: error

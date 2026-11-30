@@ -288,7 +288,7 @@ class MainActivity : FlutterActivity() {
     private fun shareLog(text: String, result: MethodChannel.Result) {
         try {
             val folder = File(cacheDir, "exports").apply { mkdirs() }
-            val file = File(folder, "dtu-monitor-${System.currentTimeMillis()}.txt").apply { writeText(text) }
+            val file = File(folder, "dtu-monitor-${System.currentTimeMillis()}.yaml").apply { writeText(text) }
             val uri = FileProvider.getUriForFile(this, "$packageName.exports", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"

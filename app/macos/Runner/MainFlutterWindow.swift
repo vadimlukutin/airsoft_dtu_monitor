@@ -118,7 +118,7 @@ private final class DtuBridge: NSObject, CBCentralManagerDelegate, CBPeripheralD
       }
     case "shareLog":
       let panel = NSSavePanel()
-      panel.nameFieldStringValue = "dtu-monitor-\(Int(Date().timeIntervalSince1970)).txt"
+      panel.nameFieldStringValue = "dtu-monitor-\(Int(Date().timeIntervalSince1970)).yaml"
       panel.begin { response in
         guard response == .OK, let url = panel.url else { result(nil); return }
         do {

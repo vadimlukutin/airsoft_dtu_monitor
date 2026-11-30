@@ -28,10 +28,12 @@ class DiagnosticsSession extends ChangeNotifier {
   Future<void>? _debugRead;
   bool _snapshotting = false;
   String? _lastError;
-  File? _file;
+  Directory? _logDirectory;
+  _RecordedSession? _active;
+  final _history = <_RecordedSession>[];
+  bool _loadingHistory = true;
   late final Future<void> _ready;
   Future<void> _writes = Future.value();
-  final _rows = <String>[];
   final settings = <DtuSetting, int>{};
   Telemetry? _lastReport;
   DtuSensors? sensors;
@@ -42,35 +44,104 @@ class DiagnosticsSession extends ChangeNotifier {
   bool _disposed = false;
   String? message;
 
-  late final List<String> rows = UnmodifiableListView(_rows);
   bool get connected => _controller.state.device != null;
 
   Future<void> _loadLog() async {
     try {
-      final file = File(await _repository.logPath());
-      final lines = await file.exists() ? await file.readAsLines() : <String>[];
-      if (_disposed) return;
-      _file = file;
-      _rows.insertAll(0, lines);
-      _notify();
+      final legacyFile = File(await _repository.logPath());
+      final directory = Directory('${legacyFile.parent.path}/sessions');
+      _logDirectory = await directory.create(recursive: true);
+      final restored = <_RecordedSession>[];
+      await for (final file in directory.list()) {
+        if (file is! File || !file.path.endsWith('.yaml')) continue;
+        try {
+          final events = (await file.readAsLines())
+              .where((line) => line.startsWith('  - '))
+              .map((line) => _LogEvent.decode(line.substring(4)))
+              .nonNulls
+              .toList();
+          if (events.isNotEmpty) {
+            restored.add(_RecordedSession(events.first.time, events));
+          }
+        } on FileSystemException {
+          message = 'Часть истории не удалось прочитать.';
+        }
+      }
+      if (await legacyFile.exists()) {
+        final events = (await legacyFile.readAsLines())
+            .map(_LogEvent.fromLegacy)
+            .nonNulls
+            .toList();
+        if (events.isNotEmpty) {
+          restored.add(
+            _RecordedSession(events.first.time, events, legacy: true),
+          );
+        }
+      }
+      if (!_disposed) {
+        _history.addAll(restored);
+        _history.sort((a, b) => b.started.compareTo(a.started));
+      }
     } catch (_) {
-      if (_disposed) return;
-      message = 'Журнал доступен только до закрытия приложения.';
+      message = 'Не удалось загрузить историю сессий.';
+    } finally {
+      _loadingHistory = false;
       _notify();
     }
   }
 
-  void _add(String entry) {
-    final line = '${DateTime.now().toIso8601String()}  $entry';
-    _rows.add(line);
+  void _startRecording() {
+    recording = true;
+    final log = _RecordedSession(DateTime.now().toUtc(), []);
+    _active = log;
+    _history.insert(0, log);
+    _add('Запись начата · ${_controller.state.device}');
+  }
+
+  void _stopRecording(String reason) {
+    _poll?.cancel();
+    final log = _active;
+    _active = null;
+    recording = false;
+    if (log != null) _append(log, reason);
+  }
+
+  void _add(String entry, {Telemetry? report}) {
+    final log = _active;
+    if (log != null) _append(log, entry, report: report);
+  }
+
+  void _append(_RecordedSession log, String entry, {Telemetry? report}) {
+    final first = log.events.isEmpty;
+    final event = _LogEvent(
+      first ? log.started : DateTime.now().toUtc(),
+      entry,
+      {
+        if (report != null) ...{
+          'voltage_v': report.voltage.first,
+          'temperature_c': report.temperature.first,
+          'current_start_a': report.current[0],
+          'current_semi_a': report.current[1],
+          'current_auto_a': report.current[2],
+        },
+      },
+    );
+    log.events.add(event);
     _writes = _writes.then((_) async {
       await _ready;
-      final file = _file;
-      if (file == null) return;
+      final directory = _logDirectory;
+      if (directory == null) return;
+      final file = File('${directory.path}/${log.filename}');
       try {
-        await file.writeAsString('$line\n', mode: FileMode.append);
+        final needsHeader =
+            first || !await file.exists() || await file.length() == 0;
+        await file.writeAsString(
+          '${needsHeader ? _RecordedSession.header : ''}${event.yaml}',
+          mode: needsHeader ? FileMode.write : FileMode.append,
+          flush: true,
+        );
       } on FileSystemException {
-        message = 'Не удалось сохранить строку журнала.';
+        message = 'Не удалось сохранить запись сессии.';
         _notify();
       }
     });
@@ -84,9 +155,8 @@ class DiagnosticsSession extends ChangeNotifier {
     _lastError = state.error;
     if (state.device == null && !state.busy) {
       if (!state.reconnecting) {
-        _poll?.cancel();
-        recording = false;
         if (debugging) _finishDebug();
+        if (recording) _stopRecording('Запись завершена · соединение закрыто');
       }
       monitoring = false;
       if (debugging) {
@@ -99,18 +169,21 @@ class DiagnosticsSession extends ChangeNotifier {
     if (report != null && !identical(_lastReport, report)) {
       _lastReport = report;
       if (debugging) {
-        _recordChanges(_telemetryValues(report));
+        _recordChanges(_telemetryValues(report), report: report);
       } else if (recording) {
-        _add(
-          'Телеметрия | напряжение тек./макс./мин.: ${_format(report.voltage)} В | '
-          'MOSFET тек./макс./мин.: ${_format(report.temperature)} °C | '
-          'ток пуск/Semi/Auto: ${_format(report.current)} А | '
-          'оценка мощности пуск/Semi/Auto: ${_format(_power(report))} Вт',
-        );
+        _recordTelemetry(report);
       }
     }
     _notify();
   }
+
+  void _recordTelemetry(Telemetry report) => _add(
+    'Телеметрия | напряжение тек./макс./мин.: ${_format(report.voltage)} В | '
+    'MOSFET тек./макс./мин.: ${_format(report.temperature)} °C | '
+    'ток пуск/Semi/Auto: ${_format(report.current)} А | '
+    'оценка мощности пуск/Semi/Auto: ${_format(_power(report))} Вт',
+    report: report,
+  );
 
   void _onSensors(DtuSensors data) {
     if (!monitoring && !debugging) return;
@@ -137,13 +210,16 @@ class DiagnosticsSession extends ChangeNotifier {
     final stopping = recording;
     if (debugging) await _endDebug();
     if (_disposed || (stopping && !recording)) return;
-    recording = !stopping;
-    if (recording) {
-      _add('Запись начата · ${_controller.state.device}');
+    if (!stopping) {
+      _startRecording();
       for (final entry in settings.entries) {
         _add(
           'Настройка | ${entry.key.label}: ${entry.key.format(entry.value)}',
         );
+      }
+      final state = _controller.state;
+      if (state.report case final report? when state.error == null) {
+        _recordTelemetry(report);
       }
       final snapshot = sensors;
       sensors = null;
@@ -151,8 +227,7 @@ class DiagnosticsSession extends ChangeNotifier {
       _startPolling();
       _sample();
     } else {
-      _poll?.cancel();
-      _add('Запись остановлена');
+      _stopRecording('Запись остановлена');
     }
   }
 
@@ -164,10 +239,7 @@ class DiagnosticsSession extends ChangeNotifier {
       return;
     }
     _poll?.cancel();
-    if (!recording) {
-      recording = true;
-      _add('Запись начата · ${_controller.state.device}');
-    }
+    if (!recording) _startRecording();
     debugging = true;
     _debugValues.clear();
     _debugValues.addAll({
@@ -198,6 +270,7 @@ class DiagnosticsSession extends ChangeNotifier {
   Future<void> _captureSnapshot(String title) async {
     _snapshotting = true;
     _notify();
+    Telemetry? snapshotReport;
     try {
       if (sensors case final data?) _recordChanges(_sensorValues(data));
       await _debugRead;
@@ -209,6 +282,7 @@ class DiagnosticsSession extends ChangeNotifier {
       if (!debugging || !connected || _disposed) return;
       final report = _controller.state.report;
       if (_controller.state.error == null && report != null) {
+        snapshotReport = report;
         _debugValues.addAll(_telemetryValues(report));
       }
       await _repository.readStats();
@@ -222,6 +296,7 @@ class DiagnosticsSession extends ChangeNotifier {
         _debugValues.addAll(_settingsSnapshot());
         _writeSnapshot(
           title,
+          report: snapshotReport,
           note:
               '— = данных нет. Датчики и счётчики: последние полученные значения.',
         );
@@ -229,11 +304,14 @@ class DiagnosticsSession extends ChangeNotifier {
     }
   }
 
-  void _writeSnapshot(String title, {String? note}) {
+  void _writeSnapshot(String title, {String? note, Telemetry? report}) {
     final fields = _debugValues.entries.map(
       (item) => '${item.key}=${item.value}',
     );
-    _add('$title | ${fields.join(' | ')}${note == null ? '' : ' | $note'}');
+    _add(
+      '$title | ${fields.join(' | ')}${note == null ? '' : ' | $note'}',
+      report: report,
+    );
   }
 
   static String _sensorLogLabel(String label) =>
@@ -284,7 +362,7 @@ class DiagnosticsSession extends ChangeNotifier {
     });
   }
 
-  void _recordChanges(Map<String, String> values) {
+  void _recordChanges(Map<String, String> values, {Telemetry? report}) {
     if (!debugging || _disposed) return;
     final changes = <String>[];
     for (final item in values.entries) {
@@ -302,7 +380,7 @@ class DiagnosticsSession extends ChangeNotifier {
       changes.add(change);
     }
     if (!_snapshotting && changes.isNotEmpty) {
-      _add('Изменения | ${changes.join(' | ')}');
+      _add('Изменения | ${changes.join(' | ')}', report: report);
     }
   }
 
@@ -440,22 +518,9 @@ class DiagnosticsSession extends ChangeNotifier {
     });
   }
 
-  Future<void> share() async {
-    try {
-      final path = await _repository.shareLog(
-        'DTU Monitor · журнал диагностики\n'
-        'Мощность — оценка по показаниям напряжения и тока.\n\n'
-        '${_rows.join('\n')}\n',
-      );
-      if (path != null) {
-        message = 'Журнал сохранён в $path';
-        _notify();
-      }
-    } on PlatformException catch (error) {
-      message = error.message ?? 'Не удалось выгрузить журнал.';
-      _notify();
-    }
-  }
+  Future<String?> _share(_RecordedSession log) => _repository.shareLog(
+    '${_RecordedSession.header}${log.events.map((event) => event.yaml).join()}',
+  );
 
   Future<void> _operation(
     Future<void> Function() action, {
