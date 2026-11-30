@@ -1,11 +1,48 @@
 part of '../index.dart';
 
 class _LogEvent {
-  _LogEvent(this.time, this.text, Map<String, double?> readings)
+  _LogEvent(this.time, this.text, Map<String, double?> values)
     : readings = {
-        for (final entry in readings.entries)
+        for (final entry in values.entries)
           if (entry.value?.isFinite ?? false) entry.key: entry.value!,
-      };
+      } {
+    // Extend earlier YAML sessions using the voltage and current already stored.
+    if (readings['voltage_v'] case final volts?) {
+      for (final mode in const ['start', 'semi', 'auto']) {
+        if (readings['current_${mode}_a'] case final amps?) {
+          final watts = volts * amps;
+          if (watts.isFinite) {
+            readings.putIfAbsent('power_${mode}_w', () => watts);
+          }
+        }
+      }
+    }
+    // These labels also occur in legacy debug snapshots and changes.
+    if (!text.startsWith('Изменения | ') &&
+        !text.startsWith('Дебаг · ') &&
+        !text.startsWith('Датчики | ')) {
+      return;
+    }
+    for (final field in text.split(' | ').skip(1)) {
+      if (field.startsWith('${DiagnosticsSession._opticalTrigger}=')) {
+        final state = field.split('=').last;
+        if (state == 'нажатие' || state == 'отпускание') {
+          readings.putIfAbsent(
+            'trigger_optical',
+            () => state == 'нажатие' ? 1 : 0,
+          );
+        }
+      }
+      if (field.startsWith('${DiagnosticsSession._f9Trigger}=')) {
+        final state = field.split('=').last;
+        if (state.startsWith('ступень ')) {
+          readings.putIfAbsent('trigger_f9', () => 1);
+        } else if (state.startsWith('отпущен ')) {
+          readings.putIfAbsent('trigger_f9', () => 0);
+        }
+      }
+    }
+  }
 
   final DateTime time;
   final String text;
@@ -177,6 +214,11 @@ class _SessionGraphs extends StatelessWidget {
     'current_start_a': 'Пусковой ток, А',
     'current_semi_a': 'Ток Semi, А',
     'current_auto_a': 'Ток Auto, А',
+    'power_start_w': 'Расчётная мощность при пуске, Вт',
+    'power_semi_w': 'Расчётная мощность Semi, Вт',
+    'power_auto_w': 'Расчётная мощность Auto, Вт',
+    'trigger_optical': 'Спуск по оптическим датчикам',
+    'trigger_f9': 'Спуск по запросу F9',
   };
 
   @override
@@ -185,9 +227,8 @@ class _SessionGraphs extends StatelessWidget {
     for (final event in log.events) {
       final seconds = event.time.difference(log.started).inMilliseconds / 1000;
       for (final reading in event.readings.entries) {
-        final label = _metrics[reading.key];
-        if (label != null) {
-          (series[label] ??= []).add(
+        if (_metrics.containsKey(reading.key)) {
+          (series[reading.key] ??= []).add(
             Offset(math.max(0, seconds), reading.value),
           );
         }
@@ -204,14 +245,14 @@ class _SessionGraphs extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        for (final label in _metrics.values)
-          if (series[label] case final points?)
+        for (final metric in _metrics.entries)
+          if (series[metric.key] case final points?)
             Padding(
               padding: const EdgeInsets.only(bottom: 24),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(label, style: theme.textTheme.titleMedium),
+                  Text(metric.value, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
                   SizedBox(
                     height: 150,
@@ -221,6 +262,7 @@ class _SessionGraphs extends StatelessWidget {
                         math.max(1, duration.inMilliseconds / 1000),
                         theme.colorScheme,
                         Directionality.of(context),
+                        discrete: metric.key.startsWith('trigger_'),
                       ),
                     ),
                   ),
@@ -233,19 +275,33 @@ class _SessionGraphs extends StatelessWidget {
 }
 
 class _ReadingChart extends CustomPainter {
-  const _ReadingChart(this.points, this.seconds, this.colors, this.direction);
+  const _ReadingChart(
+    this.points,
+    this.seconds,
+    this.colors,
+    this.direction, {
+    required this.discrete,
+  });
 
   final List<Offset> points;
   final double seconds;
   final ColorScheme colors;
   final TextDirection direction;
+  final bool discrete;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final plot = Rect.fromLTRB(56, 9, size.width - 20, size.height - 24);
+    final plot = Rect.fromLTRB(
+      discrete ? 70 : 56,
+      9,
+      size.width - 20,
+      size.height - 24,
+    );
     if (plot.width <= 0) return;
-    var low = points.map((point) => point.dy).reduce(math.min);
-    var high = points.map((point) => point.dy).reduce(math.max);
+    var low = discrete ? 0.0 : points.map((point) => point.dy).reduce(math.min);
+    var high = discrete
+        ? 1.0
+        : points.map((point) => point.dy).reduce(math.max);
     if (low == high) {
       low -= 0.5;
       high += 0.5;
@@ -267,13 +323,15 @@ class _ReadingChart extends CustomPainter {
     }
 
     final grid = Paint()..color = colors.outlineVariant;
-    for (var index = 0; index <= 2; index++) {
+    for (var index = 0; index <= 2; index += discrete ? 2 : 1) {
       final fraction = index / 2;
       final y = plot.bottom - plot.height * fraction;
       final value = low + (high - low) * fraction;
       canvas.drawLine(Offset(plot.left, y), Offset(plot.right, y), grid);
       label(
-        value.toStringAsFixed(2),
+        discrete
+            ? (index == 0 ? 'Отпущен' : 'Нажат')
+            : value.toStringAsFixed(2),
         Offset(plot.left - 6, y - 7),
         right: true,
       );
@@ -293,7 +351,7 @@ class _ReadingChart extends CustomPainter {
     for (final (index, point) in points.indexed) {
       final x = plot.left + plot.width * (point.dx / seconds).clamp(0.0, 1.0);
       final y = plot.bottom - plot.height * (point.dy - low) / (high - low);
-      if (points.length == 1) {
+      if (discrete || points.length == 1) {
         canvas.drawCircle(Offset(x, y), 3, Paint()..color = colors.primary);
       } else if (index == 0) {
         path.moveTo(x, y);
@@ -309,5 +367,6 @@ class _ReadingChart extends CustomPainter {
       points != oldDelegate.points ||
       seconds != oldDelegate.seconds ||
       colors != oldDelegate.colors ||
-      direction != oldDelegate.direction;
+      direction != oldDelegate.direction ||
+      discrete != oldDelegate.discrete;
 }

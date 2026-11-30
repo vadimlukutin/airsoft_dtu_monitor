@@ -256,6 +256,8 @@ void main() {
       find.textContaining('Изменения | Gear Sensor (FFE4 / 0x0E / бит 5)=0'),
       findsOneWidget,
     );
+    repository.triggers.add(0x74);
+    repository.inputs.add(const DtuSensors(0, 0));
     repository.stats.add((15, 4573));
     repository.stats.add((15, 4575));
     repository.stats.add((15, 4575));
@@ -291,6 +293,16 @@ void main() {
     expect(entries.last['message'], 'Запись остановлена');
     expect(
       entries.any((entry) => entry['readings']?['voltage_v'] == 11.1),
+      isTrue,
+    );
+    for (final key in ['trigger_optical', 'trigger_f9']) {
+      expect(
+        entries.map((entry) => entry['readings']?[key]).whereType<num>(),
+        containsAll([0, 1]),
+      );
+    }
+    expect(
+      entries.any((entry) => entry['readings']?['power_start_w'] == 111),
       isTrue,
     );
     final sessions = Directory('${directory.path}/sessions');
