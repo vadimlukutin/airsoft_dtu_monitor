@@ -37,13 +37,13 @@ Build commands from `app/`:
 
 The Linux packages must be built on Linux and use BlueZ at runtime. The macOS build requires macOS and Xcode. See the [application README](app/README.md) for platform prerequisites and packaging details.
 
-### Downloads · 0.3.14 (build 25)
+### Downloads · 0.3.15 (build 26)
 
-- [Android APK](downloads/v0.3.14/dtu_monitor_v0.3.14_b25_android.apk?raw=true)
-- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.14/dtu_monitor_v0.3.14_b25_macos.zip?raw=true)
-- [Windows ZIP (x64)](downloads/v0.3.14/dtu_monitor_v0.3.14_b25_windows_x64.zip?raw=true)
-- Debian DEB — [amd64](downloads/v0.3.14/dtu-monitor_0.3.14-25_amd64.deb?raw=true) · [ARM64](downloads/v0.3.14/dtu-monitor_0.3.14-25_arm64.deb?raw=true)
-- Fedora RPM — [x86_64](downloads/v0.3.14/dtu-monitor-0.3.14-25.x86_64.rpm?raw=true) · [ARM64](downloads/v0.3.14/dtu-monitor-0.3.14-25.aarch64.rpm?raw=true)
+- [Android APK](downloads/v0.3.15/dtu_monitor_v0.3.15_b26_android.apk?raw=true)
+- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.15/dtu_monitor_v0.3.15_b26_macos.zip?raw=true)
+- [Windows ZIP (x64)](downloads/v0.3.15/dtu_monitor_v0.3.15_b26_windows_x64.zip?raw=true)
+- Debian DEB — [amd64](downloads/v0.3.15/dtu-monitor_0.3.15-26_amd64.deb?raw=true) · [ARM64](downloads/v0.3.15/dtu-monitor_0.3.15-26_arm64.deb?raw=true)
+- Fedora RPM — [x86_64](downloads/v0.3.15/dtu-monitor-0.3.15-26.x86_64.rpm?raw=true) · [ARM64](downloads/v0.3.15/dtu-monitor-0.3.15-26.aarch64.rpm?raw=true)
 
 On Windows, extract the entire ZIP before running `airsoft_dtu_monitor.exe`. Bluetooth has not yet been tested on a physical DTU from Windows or Linux ARM64.
 
@@ -110,13 +110,13 @@ flutter run
 
 Пакеты для Linux собираются на Linux и используют BlueZ. Для сборки macOS нужны Mac и Xcode. Зависимости и детали упаковки описаны в [README приложения](app/README.md).
 
-### Скачать · 0.3.14 (билд 25)
+### Скачать · 0.3.15 (билд 26)
 
-- [Android APK](downloads/v0.3.14/dtu_monitor_v0.3.14_b25_android.apk?raw=true)
-- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.14/dtu_monitor_v0.3.14_b25_macos.zip?raw=true)
-- [Windows ZIP (x64)](downloads/v0.3.14/dtu_monitor_v0.3.14_b25_windows_x64.zip?raw=true)
-- Debian DEB — [amd64](downloads/v0.3.14/dtu-monitor_0.3.14-25_amd64.deb?raw=true) · [ARM64](downloads/v0.3.14/dtu-monitor_0.3.14-25_arm64.deb?raw=true)
-- Fedora RPM — [x86_64](downloads/v0.3.14/dtu-monitor-0.3.14-25.x86_64.rpm?raw=true) · [ARM64](downloads/v0.3.14/dtu-monitor-0.3.14-25.aarch64.rpm?raw=true)
+- [Android APK](downloads/v0.3.15/dtu_monitor_v0.3.15_b26_android.apk?raw=true)
+- [macOS ZIP (Apple Silicon + Intel)](downloads/v0.3.15/dtu_monitor_v0.3.15_b26_macos.zip?raw=true)
+- [Windows ZIP (x64)](downloads/v0.3.15/dtu_monitor_v0.3.15_b26_windows_x64.zip?raw=true)
+- Debian DEB — [amd64](downloads/v0.3.15/dtu-monitor_0.3.15-26_amd64.deb?raw=true) · [ARM64](downloads/v0.3.15/dtu-monitor_0.3.15-26_arm64.deb?raw=true)
+- Fedora RPM — [x86_64](downloads/v0.3.15/dtu-monitor-0.3.15-26.x86_64.rpm?raw=true) · [ARM64](downloads/v0.3.15/dtu-monitor-0.3.15-26.aarch64.rpm?raw=true)
 
 На Windows распакуй ZIP целиком и запусти `airsoft_dtu_monitor.exe`. Подключение к физической DTU под Windows и Linux ARM64 пока не проверяли.
 
