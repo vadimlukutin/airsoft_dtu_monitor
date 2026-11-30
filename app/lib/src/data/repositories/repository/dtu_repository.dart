@@ -229,7 +229,7 @@ class DtuRepository {
       final downloads = Directory('$home/Downloads');
       final folder = await downloads.exists() ? downloads.path : home;
       final file = File(
-        '$folder/dtu-monitor-${DateTime.now().millisecondsSinceEpoch}.txt',
+        '$folder/dtu-monitor-${DateTime.now().millisecondsSinceEpoch}.yaml',
       );
       await file.writeAsString(text, flush: true);
       return file.path;

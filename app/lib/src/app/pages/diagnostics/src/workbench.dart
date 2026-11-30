@@ -157,7 +157,7 @@ class _DiagnosticsWorkbenchState extends State<DiagnosticsWorkbench>
           tabs: const [
             Tab(text: 'Показания'),
             Tab(text: 'Настройки'),
-            Tab(text: 'Журнал'),
+            Tab(text: 'Сессии'),
           ],
         ),
       ),
@@ -244,7 +244,6 @@ class _DiagnosticsWorkbenchState extends State<DiagnosticsWorkbench>
   }
 
   Widget _log() {
-    final rows = session.rows;
     return Column(
       children: [
         Padding(
@@ -282,20 +281,10 @@ class _DiagnosticsWorkbenchState extends State<DiagnosticsWorkbench>
                   icon: const Icon(Icons.flag_outlined),
                   label: const Text('Поставить метку'),
                 ),
-              OutlinedButton.icon(
-                onPressed: rows.isEmpty ? null : session.share,
-                icon: const Icon(Icons.share_outlined),
-                label: Text(
-                  Platform.isLinux || Platform.isMacOS || Platform.isWindows
-                      ? 'Сохранить .txt'
-                      : 'Поделиться .txt',
-                ),
-              ),
             ],
           ),
         ),
-        if ((Platform.isLinux || Platform.isMacOS || Platform.isWindows) &&
-            session.message != null)
+        if (session.message != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             child: SelectableText(session.message!),
@@ -307,24 +296,41 @@ class _DiagnosticsWorkbenchState extends State<DiagnosticsWorkbench>
               'Дебаг сохраняет снимки при запуске и остановке, между ними — изменения. Gear Sensor зависит от оптических отчётов DTU.',
             ),
           ),
-        if (rows.isEmpty)
+        if (session._loadingHistory)
           const Padding(
             padding: EdgeInsets.all(16),
-            child: Text(
-              'Запись сохраняет телеметрию и изменения датчиков. Для датчиков включи монитор на вкладке «Показания».',
-            ),
-          )
-        else
-          Expanded(
-            child: ListView.separated(
-              itemCount: rows.length,
-              itemBuilder: (context, index) => ListTile(
-                title: SelectableText(rows[rows.length - index - 1]),
-                dense: true,
-              ),
-              separatorBuilder: (_, _) => const Divider(height: 1),
-            ),
+            child: Text('Загрузка истории сессий…'),
           ),
+        if (session._history.isEmpty && !session._loadingHistory)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Text('Начни запись, чтобы создать диагностическую сессию.'),
+          ),
+        Expanded(
+          child: ListView.separated(
+            itemCount: session._history.length,
+            itemBuilder: (context, index) {
+              final log = session._history[index];
+              final active = identical(log, session._active);
+              return ListTile(
+                leading: Icon(
+                  active ? Icons.fiber_manual_record : Icons.history,
+                ),
+                title: Text(log.title(context)),
+                subtitle: Text(
+                  active ? 'Идёт запись' : 'Записей: ${log.events.length}',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => _SessionDetails(session, log),
+                  ),
+                ),
+              );
+            },
+            separatorBuilder: (_, _) => const Divider(height: 1),
+          ),
+        ),
       ],
     );
   }

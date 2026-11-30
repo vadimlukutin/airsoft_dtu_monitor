@@ -1,5 +1,6 @@
 import 'dart:async';
-import 'dart:collection';
+import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -16,3 +17,4 @@ part 'src/model.dart';
 part 'src/view.dart';
 part 'src/session.dart';
 part 'src/workbench.dart';
+part 'src/session_history.dart';

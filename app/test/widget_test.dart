@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:async';
 
@@ -25,16 +26,9 @@ void main() {
     expect(find.text('Считать настройки с платы'), findsOneWidget);
     expect(find.text('Напряжение аккумулятора'), findsOneWidget);
 
-    await tester.tap(find.text('Журнал'));
+    await tester.tap(find.text('Сессии'));
     await tester.pumpAndSettle();
-    expect(
-      find.text(
-        Platform.isLinux || Platform.isMacOS
-            ? 'Сохранить .txt'
-            : 'Поделиться .txt',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Начать запись'), findsOneWidget);
   });
 
   testWidgets('selects a specific board when discovery returns two DTUs', (
@@ -202,25 +196,40 @@ void main() {
     await repository.events.close();
   });
 
-  testWidgets('polls quickly and logs snapshots and changed debug fields', (
+  testWidgets('records, exports and restores a diagnostic session', (
     tester,
   ) async {
-    final repository = _TestRepository();
-    await tester.pumpWidget(
-      MaterialApp(
-        home: BlocProvider(
-          create: (_) => DiagnosticsController(repository),
-          child: const DiagnosticsWorkbench(),
-        ),
+    final directory = Directory.systemTemp.createTempSync('dtu-session-test-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final repository = _TestRepository()
+      ..testLogPath = '${directory.path}/dtu-monitor.log';
+    Widget app() => MaterialApp(
+      home: BlocProvider(
+        create: (_) => DiagnosticsController(repository),
+        child: const DiagnosticsWorkbench(),
       ),
     );
+
+    Future<void> waitForIo(bool Function() done) async {
+      for (var attempt = 0; attempt < 100 && !done(); attempt++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)),
+        );
+        await tester.pump();
+      }
+      expect(done(), isTrue);
+    }
+
+    await tester.pumpWidget(app());
     await tester.tap(find.text('Найти DTU'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Журнал'));
+    await tester.tap(find.text('Сессии'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Включить дебаг'));
     await tester.pumpAndSettle();
 
+    await tester.tap(find.text('Идёт запись'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Дебаг · начальный снимок'), findsOneWidget);
     expect(
       find.textContaining('Gear Sensor (FFE4 / 0x0E / бит 5)=—'),
@@ -255,13 +264,58 @@ void main() {
       find.textContaining('Счётчик циклов=4575 (+2 с предыдущего чтения)'),
       findsOneWidget,
     );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Остановить'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Записей:'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Дебаг · конечный снимок'), findsOneWidget);
     expect(
       find.textContaining('Напряжение · текущее=11.100 В'),
       findsOneWidget,
     );
+    await tester.tap(find.text('График'));
+    await tester.pumpAndSettle();
+    expect(find.text('Напряжение, В'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Экспорт YAML'));
+    await tester.pumpAndSettle();
+    final exported = repository.exported!;
+    expect(exported, startsWith('version: 1\nevents:\n'));
+    final entries = exported
+        .split('\n')
+        .where((line) => line.startsWith('  - '))
+        .map((line) => jsonDecode(line.substring(4)) as Map);
+    expect(entries.first['message'], startsWith('Запись начата'));
+    expect(entries.last['message'], 'Запись остановлена');
+    expect(
+      entries.any((entry) => entry['readings']?['voltage_v'] == 11.1),
+      isTrue,
+    );
+    final sessions = Directory('${directory.path}/sessions');
+    List<File> files() => sessions.existsSync()
+        ? sessions.listSync().whereType<File>().toList()
+        : [];
+    await waitForIo(
+      () => files().any((file) => file.readAsStringSync() == exported),
+    );
+    expect(files(), hasLength(1));
+    expect(files().single.path, endsWith('.yaml'));
+
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(app());
+    await tester.tap(find.text('Сессии'));
+    await tester.pumpAndSettle();
+    final savedSession = find.textContaining('Записей:');
+    await waitForIo(() => savedSession.evaluate().isNotEmpty);
+    await tester.tap(savedSession);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Запись остановлена'), findsOneWidget);
+    await tester.tap(find.text('График'));
+    await tester.pumpAndSettle();
+    expect(find.text('Напряжение, В'), findsOneWidget);
+
     await tester.pumpWidget(const SizedBox());
     await repository.events.close();
     await repository.inputs.close();
@@ -271,6 +325,15 @@ void main() {
 }
 
 class _TestRepository extends DtuRepository {
+  String? exported;
+  String? testLogPath;
+
+  @override
+  Future<String?> shareLog(String text) async {
+    exported = text;
+    return null;
+  }
+
   final reads = <DtuSetting>[];
   final writes = <(DtuSetting, int)>[];
   int value = 1;
@@ -355,7 +418,7 @@ class _TestRepository extends DtuRepository {
 
   @override
   Future<String> logPath() async =>
-      throw UnsupportedError('Test has no log file');
+      testLogPath ?? (throw UnsupportedError('Test has no log file'));
 
   @override
   Future<int> readSetting(DtuSetting setting) async {
